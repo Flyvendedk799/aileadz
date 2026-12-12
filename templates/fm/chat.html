@@ -64,11 +64,19 @@
 
   .chatx { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--fm-bg); }
   .chatx .scroll { flex: 1; min-height: 0; }
+  #profileReturn:not([hidden]), .profile-links {display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px}
+  #profileReturn:not([hidden]) {padding:10px 16px;background:var(--fm-primary-tint);border-bottom:1px solid var(--fm-line)}
+  #profileReturn a,.profile-links a {color:var(--fm-primary);font-weight:650;text-decoration:underline}
+  .profile-links {margin-top:8px}
+  .pbatch label {display:flex;gap:8px;align-items:baseline;cursor:pointer;padding:6px 0}
+  .pbatch input {accent-color:var(--fm-primary)}
+  .pbatch small {display:block;color:var(--fm-ink-2)}
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="chatx">
+  <nav id="profileReturn" aria-label="Tilbage til dit arbejde" hidden></nav>
   <div class="nudge" id="nudge">
     <div class="nudge-inner">
       <span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>
@@ -95,6 +103,7 @@
 {% endblock %}
 
 {% block extra_scripts %}
+<script src="{{ url_for('static', filename='futurematch/assets/profile-sync.js') }}?v={{ asset_version('futurematch/assets/profile-sync.js') }}"></script>
 <script src="{{ url_for('static', filename='futurematch/vendor/marked@12.0.0/marked.min.js') }}"></script>
 <script>window.FM_CHAT_CFG = {{ (chat_cfg or {})|tojson }};</script>
 <script src="{{ url_for('static', filename='futurematch/assets/question-sheet.js') }}?v={{ asset_version('futurematch/assets/question-sheet.js') }}"></script>

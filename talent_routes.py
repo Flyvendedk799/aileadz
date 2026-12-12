@@ -103,6 +103,8 @@ def workspace():
         settings = service.flags(cur, cid)
         links = service.goals(cur, cid, user_id)
         orders = rows(cur, 'SELECT order_id,product_title,status FROM course_orders WHERE company_id=%s AND user_id=%s ORDER BY created_at DESC LIMIT 100', (cid,user_id))
+        selected_order = next((o for o in orders if o['order_id'] == request.args.get('order_id')), None)
+        selected_goal = request.args.get('goal_id', type=int)
         for item in links:
             item['readiness'] = evaluate(state, item['requirements'])
         role_list = service.roles(cur, cid) if settings.get('roles_enabled') else []
@@ -113,6 +115,7 @@ def workspace():
         apps = rows(cur, 'SELECT a.*,o.title FROM talent_applications a JOIN talent_opportunities o ON o.id=a.opportunity_id AND o.company_id=a.company_id '
                     'WHERE a.company_id=%s AND a.user_id=%s ORDER BY a.created_at DESC', (cid, user_id)) if settings.get('mobility_enabled') else []
         return render_template('fm/talent_workspace.html', state=state, settings=settings, goals=links, profile=p,
+                               selected_order=selected_order, selected_goal=selected_goal,
                                roles=role_list, exploration=exploration, applications=apps, orders=orders, stages=service.STAGE_LABELS, token=service.uid())
     except ValueError as exc:
         flash(str(exc), 'warning')

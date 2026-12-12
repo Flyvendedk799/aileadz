@@ -64,6 +64,7 @@
     {% endif %}
 
     <div class="lpa-actions">
+      {% if step.case %}<p class="lpa-sub">{{ step.case.next_step }}</p>{% endif %}
       {% if step.order_id %}
       <a class="btn btn-ghost btn-sm" href="{{ url_for('futurematch.my_order', order_id=step.order_id) }}">Se bestilling og status</a>
       {% endif %}

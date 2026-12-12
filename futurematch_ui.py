@@ -554,6 +554,7 @@ def employee_home():
     company_id = session.get('company_id')
 
     orders = []
+    next_actions = []
     profile = {}
     skills_groups = []
     completeness_pct = 0
@@ -574,22 +575,25 @@ def employee_home():
                 cur = conn.cursor(MySQLdb.cursors.DictCursor)
                 cur.execute(
                     """
-                    SELECT order_id, product_handle, product_title, price, status,
-                           completion_status, completion_deadline, created_at
+                    SELECT order_id, product_handle, product_title, price, status, variant_date,
+                           completion_status, completion_deadline, completion_date, created_at
                     FROM course_orders
                     WHERE (username = %s OR (user_id IS NOT NULL AND user_id = %s))
                     ORDER BY created_at DESC
-                    LIMIT 50
                     """,
                     (username, user_id),
                 )
                 rows = cur.fetchall() or []
+                import order_fulfillment
+                cases = order_fulfillment.case_states(cur, rows)
                 cur.close()
                 for r in rows:
                     raw_status = _lc.normalize_status(r.get('status'))
                     item = {
                         'order_id': r.get('order_id'),
                         'url': url_for('futurematch.my_order', order_id=r.get('order_id')),
+                        'case': cases.get(r.get('order_id')) or _lc.case_state(raw_status),
+                        'completed_at': str(r.get('completion_date') or r.get('created_at') or ''),
                         'deadline': r.get('completion_deadline'),
                         'handle': r.get('product_handle'),
                         'title': r.get('product_title') or 'Ukendt kursus',
@@ -598,8 +602,11 @@ def employee_home():
                         'state': _ORDER_STATE.get(raw_status, 'afventer'),
                         'created_at': r.get('created_at'),
                     }
-                    if len(orders) < _HOME_ORDER_LIMIT:
-                        orders.append(item)
+                    orders.append(item)
+                    stage = item['case']['stage']
+                    if stage in ('customer_change', 'learner'):
+                        anchor, label = ('aendring', 'Svar på ændring') if stage == 'customer_change' else ('deltagelse', 'Indsend deltagelse')
+                        next_actions.append(dict(item, label=label, url=item['url'] + '#' + anchor))
         except Exception as e:
             current_app.logger.warning("home orders load: %s", e)
 
@@ -683,8 +690,11 @@ def employee_home():
         'fm/employee_home.html',
         goals=goals,
         deadlines=deadlines[:4],
-        show_welcome=show_welcome,
-        orders=orders,
+        show_welcome=show_welcome and not next_actions and not hr_assignments,
+        active_path=next((p for p in profile.get('learning_paths') or [] if p.get('status') == 'aktiv'), None),
+        orders=orders[:_HOME_ORDER_LIMIT],
+        next_actions=next_actions,
+        last_completed=max((o for o in orders if o['status'] == _lc.COMPLETED), key=lambda o: o['completed_at'], default=None),
         recommendations=recommendations,
         recommendation_source=recommendation_source(recommendations),
         hr_assignments=hr_assignments,
@@ -740,6 +750,10 @@ def learning_goals():
             cur = conn.cursor(MySQLdb_cursors_dict())
             try:
                 manager_goals = goal_service.shared_hr_goals(cur, session['company_id'], session['user_id'])[:20]
+                from talent_service import learner_goal_orders
+                linked = learner_goal_orders(cur, session['company_id'], session['user_id'])
+                for goal in goals:
+                    goal['orders'] = linked.get(goal['id'], [])
             finally:
                 cur.close()
         except Exception as e:
@@ -891,16 +905,8 @@ def timeline():
                 (username, user_id),
             )
             rows = cur.fetchall() or []
-            pending_changes = set()
-            order_ids = [r.get('order_id') for r in rows if r.get('order_id')]
-            if order_ids:
-                # One grouped lookup for every order with an open change request.
-                cur.execute(
-                    "SELECT DISTINCT order_id FROM course_order_changes "
-                    "WHERE status = 'pending' AND order_id IN (%s)" % ",".join(["%s"] * len(order_ids)),
-                    tuple(order_ids),
-                )
-                pending_changes = {c.get('order_id') for c in (cur.fetchall() or [])}
+            import order_fulfillment
+            cases = order_fulfillment.case_states(cur, rows)
             cur.close()
 
             now = datetime.datetime.now()
@@ -932,7 +938,8 @@ def timeline():
                     'approval_label': (
                         _lc.approval_label(r.get('approval_status')) or None
                     ) if raw_status == _lc.PENDING_APPROVAL else None,
-                    'change_pending': r.get('order_id') in pending_changes,
+                    'case': cases.get(r.get('order_id')),
+                    'change_pending': cases.get(r.get('order_id'), {}).get('stage') in ('change', 'customer_change'),
                     # "Tildelt af {navn} · godkendt": assigned by HR/a manager (approved at assignment).
                     'assigned_by': (r.get('approver_name') if r.get('approval_notes') == _ASSIGNMENT_APPROVAL_NOTE
                                     else ((r.get('request_notes') or '')[len('Tildelt af '):].strip()

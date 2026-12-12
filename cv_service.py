@@ -690,6 +690,7 @@ def chat_card(cv, quality):
         "verified": stats.get("verified_courses", 0) + stats.get("evidenced_skills", 0),
         "score": (quality or {}).get("score", 0),
         "grade": (quality or {}).get("grade", ""),
+        "next_checks": [c["key"] for c in (quality or {}).get("top") or []],
         "next_steps": [c["label"] + (": " + c["advice"] if c.get("advice") else "")
                        for c in (quality or {}).get("top") or []],
         "fit": {"pct": (cv.get("fit") or {}).get("pct"),

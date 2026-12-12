@@ -1973,7 +1973,8 @@ def _execute_get_pending_actions(args):
         """, (company_id,))
         staged = {}
         for case in order_fulfillment.case_states(cur, cur.fetchall() or []).values():
-            staged[case["stage"]] = staged.get(case["stage"], 0) + 1
+            stage = "change" if case["stage"] == "customer_change" else case["stage"]
+            staged[stage] = staged.get(stage, 0) + 1
         for stage, text, priority in (
                 ("booker", "godkendte bestillinger venter på, at pladsen bliver bekræftet", "high"),
                 ("change", "bestillinger har et ændringsønske, der venter på svar", "high"),

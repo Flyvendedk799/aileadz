@@ -802,9 +802,17 @@ _ORDER_TABS = {
 }
 
 
-def _vendor_orders(vendor_id, tab):
+def _vendor_orders(vendor_id, tab, query=""):
     """This vendor's orders only (vendor_id is the session's, never a parameter)."""
     where = "co.vendor_id = %s AND co.status NOT IN ('pending_approval')"
+    params = [vendor_id]
+    if query:
+        where += " AND (co.product_title LIKE %s OR co.order_id LIKE %s OR co.user_name LIKE %s OR c.company_name LIKE %s)"
+        params.extend(["%" + query + "%"] * 4)
+    if tab == "handling":
+        where += """ AND (co.status IN ('approved','pending') OR (co.status IN ('booked','confirmed','processing') AND
+            (d.completion_state='reported' OR EXISTS (SELECT 1 FROM course_order_changes ch
+             WHERE ch.order_id=co.order_id AND ch.status='pending'))))"""
     if tab in _ORDER_TABS:
         where += " AND co.status IN " + _ORDER_TABS[tab][1]
     cur = _db().cursor()
@@ -814,31 +822,18 @@ def _vendor_orders(vendor_id, tab):
         "co.created_at, c.company_name, d.booking_json "
         "FROM course_orders co LEFT JOIN companies c ON c.id = co.company_id "
         "LEFT JOIN course_order_details d ON d.order_id = co.order_id "
-        "WHERE " + where + " ORDER BY co.created_at DESC LIMIT 200",
-        (vendor_id,),
+        "WHERE " + where + (" ORDER BY co.created_at" if tab == "handling" else " ORDER BY co.created_at DESC LIMIT 200"),
+        tuple(params),
     )
-    rows = list(cur.fetchall() or [])
-    cur.close()
-    return rows
-
-
-def _pending_change_ids(order_ids):
-    """Order ids (of the given list) with an open change request: one grouped query."""
-    if not order_ids:
-        return set()
+    import order_fulfillment
     try:
-        cur = _db().cursor()
-        cur.execute(
-            "SELECT order_id FROM course_order_changes WHERE status = 'pending' AND order_id IN (%s) GROUP BY order_id"
-            % ",".join(["%s"] * len(order_ids)),
-            tuple(order_ids),
-        )
         rows = list(cur.fetchall() or [])
+        cases = order_fulfillment.case_states(cur, rows)
+        for row in rows:
+            row["case"] = cases[row["order_id"]]
+        return [r for r in rows if tab != "handling" or r["case"]["stage"] in ("booker", "change", "verifier")]
+    finally:
         cur.close()
-        return {r["order_id"] if isinstance(r, dict) else r[0] for r in rows}
-    except Exception as e:
-        logger.debug("vendor_orders: pending changes lookup failed: %s", e)
-        return set()
 
 
 @vendor_bp.route("/orders", methods=["GET"])
@@ -850,30 +845,31 @@ def vendor_orders():
         flash("Din konto er ikke aktiv. Kontakt Futurematch, hvis det er en fejl.", "danger")
         return redirect(url_for("vendor.vendor_login"))
     tab = request.args.get("tab") or "afventer"
-    if tab not in _ORDER_TABS and tab != "alle":
+    if tab not in _ORDER_TABS and tab not in ("alle", "handling"):
         tab = "afventer"
     import order_lifecycle as lc
     try:
-        orders = _vendor_orders(ctx.vendor_id, tab)
+        query = request.args.get("q", "").strip()[:100]
+        orders = _vendor_orders(ctx.vendor_id, tab, query)
         load_error = False
     except Exception as e:
         logger.warning("vendor_orders: load failed: %s", e)
         orders, load_error = [], True
-    pending_changes = _pending_change_ids([o["order_id"] for o in orders])
     for o in orders:
         st = lc.normalize_status(o.get("status"))
         o["state"] = st
-        o["change_pending"] = o["order_id"] in pending_changes
+        o["course_date"] = order_timing.course_label(o)
+        o["change_pending"] = o["case"]["stage"] in ("change", "customer_change")
         o["label"] = lc.status_label(st, short=True)
         o["tone"] = lc.STATUS_TONES[st]
         o["can_book"] = st == lc.APPROVED
         o["can_decline"] = st in (lc.APPROVED, lc.BOOKED)
         # Attendance is only confirmed once the course has taken place.
-        o["can_complete"] = st == lc.BOOKED and order_timing.not_yet_held_message(o) is None
+        o["can_complete"] = o["case"]["stage"] in ("learner", "verifier") and order_timing.has_taken_place(o)
         o["held_message"] = order_timing.not_yet_held_message(o) if st == lc.BOOKED else None
     return render_template(
         "fm/vendor_orders.html", vendor_name=session.get("vendor_name") or "", orders=orders, tab=tab,
-        tabs=_ORDER_TABS, load_error=load_error,
+        tabs=_ORDER_TABS, query=query, load_error=load_error,
     )
 
 

@@ -1543,7 +1543,10 @@ def toggle_learning_path_step(username, path_id, step_order, done=None):
         return None
     all_done = True
     for idx, s in enumerate(steps):
-        s_order = s.get("order", idx + 1)
+        if not isinstance(s, dict):
+            all_done = False
+            continue
+        s_order = s.get("order") or idx + 1
         if s_order == step_order:
             if s.get('completion_source') == 'verified_order':
                 return path

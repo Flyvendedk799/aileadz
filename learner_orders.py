@@ -51,6 +51,53 @@ def _can_cancel(status):
     return lc.normalize_status(status) in lc.OPEN_STATUSES
 
 
+def _learning_context(row, moment):
+    """Only on the owner's page. Goal titles never enter the shared order or supplier view."""
+    from competency import canonical_skill
+    from app1.user_profile_db import get_skills
+    import learning_path_service
+    import order_service
+    import talent_service
+
+    username = session["user"]
+    user_id, company_id = session.get("user_id"), session.get("company_id")
+    if moment:
+        try:
+            levels = {canonical_skill(s["skill_name"]).casefold(): s["skill_level"] for s in get_skills(username)}
+            for skill in moment.get("skill_proposals") or []:
+                skill["saved_level"] = levels.get(canonical_skill(skill["name"]).casefold())
+        except Exception:
+            current_app.logger.debug("Skill snapshot unavailable", exc_info=True)
+    links = []
+    if not user_id or company_id != row.get("company_id"):
+        return links
+    cur = order_service._dict_cursor(order_service._get_connection())
+    try:
+        if company_id:
+            for goal in talent_service.goals(cur, company_id, user_id):
+                if any(a.get("order_id") == row["order_id"] for a in goal["actions"]):
+                    links.append((goal["title"], url_for("futurematch.learning_goals", _anchor="goal-%s" % goal["goal_id"])))
+    except Exception:
+        current_app.logger.debug("Linked goals unavailable", exc_info=True)
+    try:
+        if moment:
+            paths = learning_path_service.paths_for_learner(cur, username, user_id, company_id)
+            for path in paths:
+                if not any(s.get("order_id") == row["order_id"] or
+                           any(c["handle"] == row.get("product_handle") for c in s.get("courses", []))
+                           for s in path["steps"]):
+                    continue
+                target = path["url"] if path["kind"] == "assigned" else url_for("learning.my_paths", _anchor="personal-%s" % path["id"])
+                next_step = next((s for s in path["steps"] if not s["done"]), None)
+                label = path["title"] + (" · " + next_step["title"] if next_step and not path["completed"] else "")
+                links.append((label, target))
+    except Exception:
+        current_app.logger.debug("Linked paths unavailable", exc_info=True)
+    finally:
+        cur.close()
+    return links
+
+
 def register_learner_order_routes(bp):
     @bp.route("/min-ordre/<order_id>")
     def my_order(order_id):
@@ -90,7 +137,6 @@ def register_learner_order_routes(bp):
             assignment=order_service.assignment_info(row),
             status=status,
             status_label=lc.status_label(status),
-            status_hint=lc.STATUS_HINTS[status],
             status_tone=lc.STATUS_TONES[status],
             history=history,
             vendor_name=vendor_name,
@@ -99,6 +145,7 @@ def register_learner_order_routes(bp):
             pending_change=pending_change,
             completion_reported=reported and status == lc.BOOKED,
             has_date=bool(row.get("variant_date")),
+            learning_links=_learning_context(row, moment),
             moment=moment,
             just_completed=request.args.get("completed") == "1" and status == lc.COMPLETED,
             billing_label=lc.BILLING_LEARNER_LABELS[lc.normalize_billing(row.get("billing_status"))],

@@ -8,4 +8,16 @@
     .os-lead { font-size: 18px; margin: 0 0 10px; }
     .os-pending { border-color: var(--fm-amber, #c98a1b); }
     @media (max-width: 600px) { .os-card { padding: 16px; } .os-card .btn { width: 100%; margin-top: 8px; } }
+
+.journey{padding:16px;margin:12px 0 18px;background:var(--fm-primary-tint);border-radius:14px;color:var(--fm-ink);font-size:14px;line-height:1.55}
+.journey ol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:0 0 14px;padding:0;list-style:none}
+.journey li{border-top:4px solid var(--fm-line);padding-top:6px;overflow-wrap:anywhere;font-size:clamp(11px,2vw,13px)}
+.journey .reached{border-color:var(--fm-primary)}
+.journey [aria-current]{font-weight:750}
+.journey p{margin:3px 0}
+.journey a{display:inline-block;padding:6px 0;color:var(--fm-primary);text-decoration:underline;font-weight:650}
+
+.os-card:target, #aendring:target .os-pending, #completion:target {outline:2px solid var(--fm-primary);outline-offset:3px}
+.os-card, #aendring, #completion {scroll-margin-top:96px}
+@media(max-width:540px){.journey ol{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:12px}}
 </style>

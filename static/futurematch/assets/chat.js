@@ -557,6 +557,33 @@ const md = (t) => sanitizeHtml(window.marked ? window.marked.parse(fixInternalLi
 
   /* ---------------- profile confirm card ---------------- */
   // Persist a proposed profile update to the real app1 backend.
+  const profileAnchors = new Set(["skills", "experience", "education", "languages", "portfolio",
+    "certifications", "courses", "goals", "learning-paths", "cvTarget", "cvHeadline"]);
+  function profileUrl(section) {
+    return "/profil" + (profileAnchors.has(section) ? "#" + section : "");
+  }
+  function profileLinks(section) {
+    return `<div class="profile-links"><a href="${profileUrl(section)}">Se i profilen</a><a href="/profil/cv">Vis CV</a></div>`;
+  }
+  function showOrigin(from, focus) {
+    const nav = $("#profileReturn");
+    if (!nav) return;
+    nav.hidden = true;
+    if (!["profile", "cv", "cv_upload", "goals"].includes(from)) return;
+    const [kind, ref] = (focus || "").split(":");
+    const sections = {skill:"skills", exp:"experience", edu:"education", cert:"certifications",
+      lang:"languages", link:"portfolio", path:"learning-paths", goal:"goals", target_role:"cvTarget", summary:"cvHeadline"};
+    const section = kind === "section" ? (sections[ref] || ref) : sections[kind];
+    const cv = from === "cv" || from === "cv_upload";
+    const job = kind === "exp" && /^\d+$/.test(ref) ? "#experience-" + ref : "";
+    const goal = kind === "goal" && /^\d+$/.test(ref) ? "#goal-" + ref : "";
+    const url = cv ? "/profil/cv" + job : from === "goals" ? "/mine-maal" + goal : profileUrl(section);
+    const title = cv ? "Mit CV" : from === "goals" ? "Mine mål" : "Min profil";
+    nav.innerHTML = `<a href="${url}">← ${title}</a><a href="${cv ? profileUrl(section) : "/profil/cv"}">${cv ? "Se profil" : "Vis CV"}</a>`;
+    nav.hidden = false;
+  }
+  window.addEventListener("fm:profile-changed", () => refreshWorkspace(0));
+
   async function saveProfileUpdate(action, data) {
     const resp = await fetch("/app1/confirm_profile_update", {
       method: "POST",
@@ -566,6 +593,7 @@ const md = (t) => sanitizeHtml(window.marked ? window.marked.parse(fixInternalLi
     if (!resp.ok) throw new Error("save_failed");
     const r = await resp.json();
     if (!r || r.status !== "success") throw new Error((r && r.message) || "save_failed");
+    window.fmProfileChanged?.();
     refreshWorkspace();
     return r;
   }
@@ -583,11 +611,19 @@ const md = (t) => sanitizeHtml(window.marked ? window.marked.parse(fixInternalLi
         <button class="p-chat">${BOT}Svar i chat</button>
         <button class="p-no">Nej tak</button>
       </div>`;
+    card.querySelector(".p-save").disabled = !onSave;
     card.querySelector(".p-save").onclick = async function () {
-      if (onSave) {
-        const old = this.textContent; this.disabled = true; this.textContent = "…";
-        try { await onSave(); }
-        catch (e) { this.disabled = false; this.textContent = "Prøv igen"; setTimeout(() => { this.textContent = old; }, 1800); return; }
+      if (!onSave) return;
+      const controls = card.querySelectorAll(".p-no,.p-chat");
+      controls.forEach(b => { b.disabled = true; });
+      this.disabled = true;
+      this.textContent = "Gemmer…";
+      try { await onSave(); }
+      catch (_) {
+        controls.forEach(b => { b.disabled = false; });
+        this.disabled = false;
+        this.textContent = "Prøv igen";
+        return;
       }
       this.classList.add("done"); this.textContent = "Gemt ✓"; this.disabled = true;
       card.querySelector(".p-no").remove();
@@ -595,7 +631,8 @@ const md = (t) => sanitizeHtml(window.marked ? window.marked.parse(fixInternalLi
       toast(opts.toast || "Profil opdateret", opts.section);
       // Re-sync the ring from the real profile rather than guessing a bump.
       refreshWorkspace();
-      collapseToPill(card, opts.label || "Profil opdateret", false);
+      if (opts.section === "memories") collapseToPill(card, opts.label || "Profil opdateret", false);
+      else card.querySelector(".pcard-actions").innerHTML = profileLinks(opts.section);
     };
     card.querySelector(".p-no").onclick = function () {
       card.classList.add("dim");
@@ -623,7 +660,7 @@ const md = (t) => sanitizeHtml(window.marked ? window.marked.parse(fixInternalLi
       </div>`).join("");
     card.innerHTML = `
       <div class="pcard-ic">${ic[items[0].section] || ic.summary}</div>
-      <div class="pcard-body"><div class="pcard-msg"><span class="q ok">Noteret på din profil</span></div>${rows}</div>`;
+      <div class="pcard-body"><div class="pcard-msg"><span class="q ok">Noteret på din profil</span></div>${rows}${profileLinks(items[0].section)}</div>`;
     card.querySelectorAll(".psaved-row").forEach((row) => {
       const it = items[+row.dataset.i];
       const btn = row.querySelector(".psaved-undo");
@@ -641,27 +678,59 @@ const md = (t) => sanitizeHtml(window.marked ? window.marked.parse(fixInternalLi
     place(body, "notes", card); down();
   }
 
-  // Several removals/edits proposed in one turn: one card, accept all or none.
+  // Keep the result of each edit. A retry sends only selected, unsaved rows.
   function renderProfileConfirmBatch(body, items) {
     if (!items.length) return;
     const card = document.createElement("div");
     card.className = "pcard";
     card.innerHTML = `
-      <div class="pcard-ic">${ic[items[0].section] || ic.summary}</div>
-      <div class="pcard-body"><div class="pcard-msg"><span class="q">Opdater profil?</span></div>
-        <ul class="pbatch">${items.map((it) => `<li>${esc(it.message || "")}</li>`).join("")}</ul></div>
-      <div class="pcard-actions"><button class="p-save">Gem alle</button><button class="p-no">Nej tak</button></div>`;
-    card.querySelector(".p-save").onclick = async function () {
-      this.disabled = true; this.textContent = "…";
-      try {
-        for (const it of items) { const c = it.confirm || {}; await saveProfileUpdate(c.action, c.data || {}); }
-        this.textContent = "Gemt ✓"; card.querySelector(".p-no").remove(); refreshWorkspace();
-      } catch (e) { this.disabled = false; this.textContent = "Prøv igen"; }
+      <div class="pcard-body"><div class="pcard-msg"><span class="q">Vælg ændringer til din profil</span></div>
+        <div class="pbatch">${items.map(it => `<label><input type="checkbox" ${it.confirm?.action ? "checked" : "disabled"}>
+          <span>${esc(it.message || "Profilændring")}<small>${it.confirm?.action ? "" : "Kan ikke gemmes"}</small></span></label>`).join("")}</div>
+        <div role="status"></div></div>
+      <div class="pcard-actions"><button type="button" class="p-save">Gem valgte</button><button type="button" class="p-no">Afslut</button></div>`;
+    const rows = [...card.querySelectorAll("label")];
+    const save = card.querySelector(".p-save"), close = card.querySelector(".p-no");
+    const status = card.querySelector('[role="status"]');
+    const saved = new Set();
+    function sync() {
+      const count = rows.filter(row => row.querySelector("input").checked).length;
+      save.disabled = !count;
+      save.textContent = "Gem valgte (" + count + ")";
+    }
+    function finishBatch() {
+      rows.forEach((row, i) => { if (!saved.has(i)) row.remove(); });
+      status.textContent = saved.size ? saved.size + " ændringer gemt" : "Ingen ændringer gemt";
+      card.querySelector(".pcard-actions").innerHTML = saved.size ? profileLinks(items[[...saved][0]].section) : "";
+    }
+    card.onchange = sync;
+    close.onclick = finishBatch;
+    save.onclick = async () => {
+      save.disabled = close.disabled = true;
+      save.textContent = "Gemmer…";
+      rows.forEach(row => { row.querySelector("input").disabled = true; });
+      let failed = 0;
+      for (const [i, row] of rows.entries()) {
+        const input = row.querySelector("input");
+        if (!input.checked || saved.has(i)) continue;
+        const change = items[i].confirm;
+        try {
+          await saveProfileUpdate(change.action, change.data || {});
+          saved.add(i);
+          input.checked = false;
+          row.querySelector("small").textContent = "✓ Gemt";
+        } catch (_) {
+          failed++;
+          row.querySelector("small").textContent = "Kunne ikke gemmes. Prøv igen.";
+        }
+      }
+      if (!failed) return finishBatch();
+      rows.forEach((row, i) => { row.querySelector("input").disabled = saved.has(i) || !items[i].confirm?.action; });
+      status.textContent = saved.size + " gemt · " + failed + " kunne ikke gemmes";
+      close.disabled = false;
+      sync();
     };
-    card.querySelector(".p-no").onclick = function () {
-      card.classList.add("dim");
-      card.querySelector(".pcard-actions").innerHTML = '<span class="pcard-state">Afvist</span>';
-    };
+    sync();
     place(body, "ask", card); down();
   }
 
@@ -1436,7 +1505,10 @@ const md = (t) => sanitizeHtml(window.marked ? window.marked.parse(fixInternalLi
     if (data.target_role && fit.pct != null) meta.push(`${esc(fit.pct)} % dækning mod ${esc(data.target_role)}`);
     const metaHtml = meta.length ? `<div class="csv-empty" style="margin-top:6px">${meta.join(" · ")}</div>` : "";
     const steps = (data.next_steps || []).slice(0, 2);
-    const stepsHtml = steps.length ? `<div class="csv-empty" style="margin-top:6px"><b>Løfter mest:</b> ${steps.map(esc).join(" · ")}</div>` : "";
+    const stepsHtml = steps.length ? `<div class="csv-empty" style="margin-top:6px"><b>Løfter mest:</b> ${steps.map((text, index) => {
+      const key = (data.next_checks || [])[index];
+      return key ? `<a href="/profil/cv#check-${encodeURIComponent(key)}">${esc(text)}</a>` : esc(text);
+    }).join(" · ")}</div>` : "";
     card.innerHTML = `
       <div class="cv-summary-head"><i class="fa-solid ${icon("fa-id-card")}"></i><span>Mit CV</span>${data.has_cv ? `<span class="csv-total">CV-styrke ${esc(data.score || 0)}%</span>` : ""}</div>
       <div class="csv-pills">${pillsHtml}</div>
@@ -1771,10 +1843,12 @@ const md = (t) => sanitizeHtml(window.marked ? window.marked.parse(fixInternalLi
           } else if (data.type === "profile_update") {
             const note = document.createElement("div");
             note.className = "note-line";
+            window.fmProfileChanged?.();
             note.innerHTML = md(data.message || "Profil opdateret");
             place(body, "notes", note); down();
             refreshWorkspace();
           } else if (data.type === "profile_saved") {
+            window.fmProfileChanged?.();
             renderProfileSaved(body, data.items || []);
             refreshWorkspace();
           } else if (data.type === "profile_confirm_batch") {
@@ -2054,6 +2128,7 @@ const md = (t) => sanitizeHtml(window.marked ? window.marked.parse(fixInternalLi
       toast("Ny samtale kunne ikke åbnes. Dit udkast og din samtale er bevaret.", "courses");
       return false;
     } finally { clearTimeout(resetTimer); resetting = false; }
+    showOrigin();
     activeConvId = null;
     syncConvUrl(null);
     if (window.fmAiSidebar && typeof window.fmAiSidebar.setActive === "function") {
@@ -2126,6 +2201,7 @@ const md = (t) => sanitizeHtml(window.marked ? window.marked.parse(fixInternalLi
   // it) and render its transcript. Falls back to read-only render if resume fails.
   async function openConversation(id) {
     if (!id || sending) return;
+    showOrigin();
     activeConvId = id;
     syncConvUrl(id);
     if (window.fmAiSidebar && typeof window.fmAiSidebar.setActive === "function") {
@@ -2253,6 +2329,7 @@ const md = (t) => sanitizeHtml(window.marked ? window.marked.parse(fixInternalLi
     if (from || focus) pendingHandoff = { from: from, focus: focus };
     return newChat().then((opened) => {
       if (!opened) return false;
+      showOrigin(from, focus);
       if (intent) {
         input.value = intent;
         input.dispatchEvent(new Event("input", { bubbles: true }));

@@ -7,6 +7,26 @@
 <div class="fm-wrap">
 {% set active_hr_page = 'approvals' %}{% include 'fm/_hr_subnav.html' %}
 
+  <section id="opgaver" aria-labelledby="task-title" style="margin:18px 0">
+    <div class="fm-spread"><h2 class="fm-section-title" id="task-title">Efter godkendelse</h2>
+      <a href="#godkendelser">Gå til godkendelser ({{ pending_count or 0 }}) ↓</a></div>
+    {% if tasks is none %}<p role="alert">Kunne ikke hente opgaver. Prøv igen senere.</p>
+    {% elif tasks %}
+    {% for label, group in tasks|groupby('label') %}
+    <details class="fm-card" style="margin:8px 0;padding:14px"{% if group|length <= 5 %} open{% endif %}>
+      <summary style="cursor:pointer;font-weight:650">{{ label }} · {{ group|length }}</summary>
+      {% for task in group %}
+      <div class="fm-spread" style="gap:12px;flex-wrap:wrap;border-top:1px solid var(--fm-line);margin-top:10px;padding-top:10px">
+        <div style="flex:1;min-width:min(100%,240px)"><strong>{{ task.product_title }}</strong> · {{ task.participant }}
+          <div class="muted">{{ task.case.next_step }}</div></div>
+        <a class="btn btn-soft btn-sm" href="{{ url_for('hr_dashboard.company_order_details', order_id=task.order_id) }}#{{ task.anchor }}">{{ label }}</a>
+      </div>
+      {% endfor %}
+    </details>
+    {% endfor %}
+    {% else %}<p class="muted">Ingen bookinger, ændringer eller opfølgninger venter på dig.</p>{% endif %}
+  </section>
+  <h2 class="fm-section-title" id="godkendelser">Godkendelser</h2>
   {% set _ps = namespace(total=0) %}
   {% for a in approvals %}{% if a.status == 'pending' and a.price %}{% set _ps.total = _ps.total + a.price|float %}{% endif %}{% endfor %}
   {% set pending_sum = _ps.total %}
@@ -31,10 +51,10 @@
   </div>
 
   {% for a in approvals %}
-  <div class="fm-card" id="approval-row-{{ a.id }}" style="padding:16px 18px;margin-bottom:12px;display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+  <div class="fm-card" id="approval-row-{{ a.id }}" data-order-id="{{ a.order_id }}" style="padding:16px 18px;margin-bottom:12px;display:flex;align-items:center;gap:16px;flex-wrap:wrap">
     {% if a.status == 'pending' %}<input type="checkbox" class="appr-check" value="{{ a.id }}" aria-label="Vælg anmodning">{% endif %}
     <div class="fm-flex fm-ac fm-gap12" style="flex:1;min-width:220px"><span class="ra">{{ (a.user_name or a.requester_username or 'U')[:2]|upper }}</span><div><div style="font-weight:650">{{ a.user_name or a.requester_username }}</div><div style="font-size:12px;color:var(--fm-ink-3)">{{ a.department or 'Ingen afdeling' }}{% if a.requested_at %} · {{ a.requested_at.strftime('%d/%m %H:%M') }}{% endif %}</div></div></div>
-    <div style="flex:1;min-width:180px"><div style="font-weight:600;font-size:13.5px">{{ a.product_title }}</div><div style="font-size:12px;color:var(--fm-ink-2)" data-approval-meta><span class="appr-date">{{ a.course_date or 'Dato aftales' }}</span>{% if a.variant_location %} · {{ a.variant_location }}{% endif %} · <span class="mono" style="color:var(--fm-primary);font-weight:700">{{ a.price|dkmoney }}</span>{% if a.starts_soon %} <span class="fm-badge amber" style="margin-left:4px">{{ a.starts_soon }}</span>{% endif %}</div>
+    <div style="flex:1;min-width:180px"><div style="font-weight:600;font-size:13.5px"><a href="{{ url_for('hr_dashboard.company_order_details', order_id=a.order_id) }}">{{ a.product_title }}</a></div><div style="font-size:12px;color:var(--fm-ink-2)" data-approval-meta><span class="appr-date">{{ a.course_date or 'Dato aftales' }}</span>{% if a.variant_location %} · {{ a.variant_location }}{% endif %} · <span class="mono" style="color:var(--fm-primary);font-weight:700">{{ a.price|dkmoney }}</span>{% if a.starts_soon %} <span class="fm-badge amber" style="margin-left:4px">{{ a.starts_soon }}</span>{% endif %}</div>
       {% if a.status == 'pending' and a.dept_remaining is not none %}<div style="font-size:12px;color:{{ 'var(--fm-danger)' if a.over_budget else 'var(--fm-ink-3)' }}"><i class="fa-solid fa-wallet"></i> Afdelingens resterende budget: {{ a.dept_remaining|dkmoney }}{% if a.over_budget %} · overskrider budgettet{% endif %}</div>{% endif %}</div>
     <div class="fm-flex fm-gap8" data-action-cell>
       {% if a.status == 'pending' %}

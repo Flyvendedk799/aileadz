@@ -48,6 +48,7 @@
           </div>
         </details>
         <a class="btn btn-ghost btn-sm" href="{{ url_for('futurematch.chat') }}?from=cv&amp;intent={{ 'Se mit CV igennem og sig, hvad der vil gøre den største forskel'|urlencode }}"><i class="fa-solid fa-wand-magic-sparkles"></i> Gennemgå med AI</a>
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('pages.profile') }}#experience">Redigér profil og erfaring</a>
         {# The CV is what an internal application is built from, so the next step is one click away. #}
         {% if has_endpoint('talent.opportunities') and session.get('company_id') and talent_modules is defined and talent_modules().get('mobility_enabled') %}<a class="btn btn-ghost btn-sm" href="{{ url_for('talent.opportunities') }}"><i class="fa-solid fa-arrow-up-right-dots"></i> Se interne muligheder</a>{% endif %}
       </div>
@@ -55,7 +56,7 @@
   </section>
 
   {# An empty CV: say that importing one is the fastest start, and what the other ways in are. #}
-  {% if cv and not (stats.roles or stats.skills or stats.verified_courses) %}
+  {% if cv and not cv.has_content %}
   <section class="cvs-first-run" aria-label="Sådan kommer du i gang">
     <h2>Dit CV er tomt endnu</h2>
     <p>Hurtigst er at importere det CV, du allerede har. Så står dine job, din uddannelse og dine kompetencer her med det samme, og du kan rette alt bagefter.</p>
@@ -132,7 +133,8 @@
     <p class="cvs-editor-status" data-cv-editor-status role="status" aria-live="polite"></p>
     <div class="cvs-editor-actions">
       <button type="button" class="btn btn-soft btn-sm" data-cv-editor-coach><i class="fa-solid fa-wand-magic-sparkles"></i> Gør skarpere med AI</button>
-      <span style="flex:1"></span>
+      <button type="button" class="btn btn-ghost btn-sm" data-cv-undo hidden>Fortryd forslag</button>
+      <a class="btn btn-ghost btn-sm" data-cv-discuss target="_blank" rel="noopener">Tal med AI om den gemte tekst ↗</a>
       <button type="button" class="btn btn-ghost btn-sm" data-cv-editor-close>Annullér</button>
       <button type="button" class="btn btn-primary btn-sm" data-cv-editor-save>Gem</button>
     </div>
@@ -142,6 +144,7 @@
 <script type="application/json" id="cvsData">{{ {'cv': cv, 'quality': quality}|tojson }}</script>
 {% endblock %}
 {% block extra_scripts %}
+<script src="{{ url_for('static', filename='futurematch/assets/profile-sync.js') }}?v={{ asset_version('futurematch/assets/profile-sync.js') }}"></script>
 <script src="{{ url_for('static', filename='futurematch/assets/profile-cv.js') }}?v={{ asset_version('futurematch/assets/profile-cv.js') }}"></script>
 <script src="{{ url_for('static', filename='futurematch/assets/cv-studio.js') }}?v={{ asset_version('futurematch/assets/cv-studio.js') }}"></script>
 {% endblock %}

@@ -27,7 +27,13 @@ def _present_assignment(cur, ctx, item):
     done = ("completed", "skipped")
     sequential = paths.normalize_mode(item.get("ordering_mode")) == "sequential"
     steps = item["steps"]
+    import order_fulfillment
+    cases = order_fulfillment.case_states(cur, [
+        dict(order_id=s["order_id"], status=s["order_status"], variant_date=s.get("order_variant_date"))
+        for s in steps if s.get("order_id") and s.get("order_status")
+    ])
     for step in steps:
+        step["case"] = cases.get(step.get("order_id"))
         product = enrollment.get_course(step["course_handle"], ctx.company_id) if step.get("course_handle") else None
         step["variants"] = (product or {}).get("variants") or []
         for variant in step["variants"]:
@@ -88,9 +94,20 @@ def my_paths():
     cur = cursor()
     try:
         items = paths.paths_for_learner(cur, session.get("user"), session.get("user_id"), session.get("company_id"))
+        paths.attach_path_orders(cur, items, session.get("user"), session.get("user_id"), session.get("company_id"))
     finally:
         cur.close()
     return render_template("fm/learning_paths_mine.html", paths=items)
+
+
+@learning_bp.post("/min-laering/forloeb/sti/<int:path_id>/<int:position>")
+@login_required
+def personal_step(path_id, position):
+    from app1.user_profile_db import toggle_learning_path_step
+    result = toggle_learning_path_step(session["user"], path_id, position, request.form.get("done") == "yes")
+    if not result:
+        flash("Trinnet kunne ikke opdateres. Prøv igen.", "warning")
+    return redirect(url_for("learning.my_paths", _anchor=f"personal-{path_id}"))
 
 
 @learning_bp.route("/min-laering/forloeb/<int:progress_id>")

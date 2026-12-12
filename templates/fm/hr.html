@@ -140,7 +140,7 @@
               <div class="fm-flex fm-ac fm-gap12"><span class="fm-ch-icon" style="width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--fm-primary-tint);color:var(--fm-primary)"><i class="fa-solid fa-cart-shopping"></i></span><h3 style="font-size:15px;font-weight:700">Kursusordrer</h3></div>
               <div class="fm-flex fm-ac fm-gap8">
                 {{ ui.addtocal(url_for('hr_ext.calendar_feed'), 'Abonnér på kalender') }}
-                <a href="{{ url_for('hr_dashboard.billing_overview') }}" class="fm-badge teal">Se alle</a>
+                <a href="{{ url_for('hr_dashboard.pending_approvals') }}#opgaver" class="fm-badge teal">Åbn opgaver</a>
               </div>
             </div>
             <div class="fm-table-wrap" style="border:0;box-shadow:none"><table class="fm-table">
@@ -151,7 +151,7 @@
                 <tr>
                   <td><div class="fm-cell-user"><span class="fm-avatar">{{ (o.user_name or o.username or '?')[:2]|upper }}</span><div><div style="font-weight:650">{{ o.user_name or o.username or 'N/A' }}</div><div class="muted" style="font-size:11.5px">{{ o.user_email or '' }}</div></div></div></td>
                   <td><span class="fm-badge">{{ o.department or '—' }}</span></td>
-                  <td>{{ o.product_title }}</td>
+                  <td><a href="{{ url_for('hr_dashboard.company_order_details', order_id=o.order_id) }}">{{ o.product_title }}</a></td>
                   <td class="mono">{{ o.price|dknum(0) }} kr</td>
                   <td>
                     <span class="fm-badge {{ order_status_tone(st) }} dot">{{ order_status_label(st, short=True) }}</span>

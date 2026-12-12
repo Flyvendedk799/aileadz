@@ -403,6 +403,7 @@ function employeeResetUI() {
   const timers = new Map(), notices = [], resets = [];
   const context = {
     window:{}, AbortController, sending:false, resetting:false, conversationToken:'old-token',
+    origin:'profile', showOrigin(value){ context.origin=value; },
     activeConvId:42, attached:['Unsent course'], input:{value:'Unsent draft',focus(){}},
     welcome(){ context.painted='welcome'; }, painted:'existing messages',
     syncConvUrl(value){ context.url=value; }, url:42,
@@ -433,6 +434,7 @@ for (const failure of ['http','network','timeout','invalid']) {
     assert.equal(h.context.input.value,'Unsent draft');
     assert.deepEqual(h.context.attached,['Unsent course']);
     assert.equal(h.context.url,42);
+    assert.equal(h.context.origin,'profile');
     assert.equal(h.context.resetting,false);
   });
 }
@@ -447,6 +449,7 @@ test('employee: successful reset waits for a signed handle and preserves unsent 
   assert.equal(h.context.input.value,'Unsent draft');
   assert.deepEqual(h.context.attached,['Unsent course']);
   assert.equal(h.context.url,null);
+  assert.equal(h.context.origin,undefined);
 });
 
 function confirmationUI(result={status:'rejected'}) {

@@ -3368,6 +3368,7 @@ def handle_agentic_ask(user_query, session, mode="default", *, turn_kind="messag
                             "target_role": tool_result_dict.get("target_role", ""),
                             "fit": tool_result_dict.get("fit", {}),
                             "next_steps": tool_result_dict.get("next_steps", []),
+                            "next_checks": tool_result_dict.get("next_checks", []),
                         }, ensure_ascii=False, default=str))
 
                 elif fn == "show_mindmap_preview":

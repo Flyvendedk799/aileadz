@@ -45,6 +45,14 @@
   /* card head action button (inline add toggles) */
   .ch-add { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--r-pill); border: 1px dashed var(--fm-line-2); background: transparent; color: var(--fm-primary); font-size: 12.5px; font-weight: 600; cursor: pointer; transition: var(--t); }
   .ch-add:hover { background: var(--fm-primary-tint); border-color: var(--fm-primary); }
+  .profile-index { display:flex; flex-wrap:wrap; gap:6px; margin:16px 0 }
+  .profile-index a,.profile-focus { color:var(--fm-primary); background:var(--fm-primary-tint); padding:7px 11px; font-size:13px; font-weight:650; border-radius:10px; text-decoration:none }
+  .profile-index a:hover,.profile-focus:hover { text-decoration:underline }
+  .fm-wrap [id] { scroll-margin-top:90px }
+  .fm-wrap .fm-card:target { outline:2px solid var(--fm-primary); outline-offset:3px }
+  .tlx-top,.tlx-top > div {flex-wrap:wrap;overflow-wrap:anywhere}
+  .skill-ai { color:var(--fm-primary); padding:4px; display:inline-flex }
+  .profile-followup { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px }
   /* "Uddyb med AI": hands the section to the AI Profiler with it in focus. */
   .ch-ai { margin-left: 6px; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: var(--r-pill); border: 1px solid transparent; background: var(--fm-primary-tint); color: var(--fm-primary); font-size: 12.5px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: var(--t); }
   .ch-ai:hover { border-color: var(--fm-primary); }
@@ -265,6 +273,12 @@
           <div class="cv-stat" data-reveal data-d="6"><div class="v tnum" id="statEdu">0</div><div class="l">Uddannelser</div></div>
         </section>
 
+        <nav class="profile-index" aria-label="På din profil">
+          <a href="#cv">Mit CV</a><a href="#ordersCard">Bestillinger</a>
+          <a href="#learning-paths">Læringsstier</a><a href="#gapsCard">Kompetencegab</a>
+          <a href="#skills">Kompetencer</a><a href="#experience">Erfaring</a>
+          <a href="#education">Uddannelse</a><a href="#certifications">Beviser</a>
+        </nav>
         <!-- AI nudge -->
         <div class="ai-nudge" data-reveal>
           <span class="ai-ic"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
@@ -399,6 +413,7 @@
       </div>
 {% endblock %}
 {% block extra_scripts %}
+<script src="{{ url_for('static', filename='futurematch/assets/profile-sync.js') }}?v={{ asset_version('futurematch/assets/profile-sync.js') }}"></script>
 <script src="{{ url_for('static', filename='futurematch/assets/profile-strength.js') }}?v={{ asset_version('futurematch/assets/profile-strength.js') }}"></script>
 <script>
   (function () {
@@ -466,7 +481,16 @@
     function showForm(formId) { const b = document.getElementById(formId); if (b) b.classList.add('show'); }
 
     function api(url, opts) {
-      return fetch(url, Object.assign({ headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' }, opts || {})).then(r => r.json());
+      return fetch(url, Object.assign({ headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' }, opts || {})).then(r => r.json()).then(data => {
+        if (opts && opts.method && opts.method !== 'GET' && data && data.success) window.fmProfileChanged?.();
+        return data;
+      });
+    }
+
+    function askAbout(kind, id, label) {
+      if (!Number.isInteger(Number(id)) || Number(id) <= 0) return '';
+      return '<a class="skill-ai" href="' + URLS.chat + '?from=profile&amp;focus=' + kind + ':' + Number(id) +
+        '" title="' + label + '" aria-label="' + label + '"><i class="fa-solid fa-comments"></i></a>';
     }
 
     // ── Skills ──
@@ -488,7 +512,7 @@
         html += '<div class="lv-group"><div class="lv-head"><span class="lv-dot" style="background:' + LEVEL_VARS[lvl] + '"></span>' +
           '<span class="lv-name">' + esc(LEVEL_LABELS[lvl] || lvl) + '</span><span class="lv-line"></span><span class="lv-count">' + group.length + '</span></div><div class="sk-wrap">';
         group.forEach(s => {
-          html += '<span class="sk"><span class="d" style="background:' + LEVEL_VARS[lvl] + '"></span>' + esc(s.name) +
+          html += '<span class="sk"><span class="d" style="background:' + LEVEL_VARS[lvl] + '"></span>' + esc(s.name) + askAbout('skill', s.id, 'Tal med AI om kompetencen') +
             '<button class="x edit" title="Rediger" onclick="editSkill(' + aq(s.name) + ',' + aq(s.level) + ')"><i class="fa-solid fa-pen"></i></button>' +
             '<button class="x" title="Fjern" onclick="removeSkill(' + aq(s.name) + ')"><i class="fa-solid fa-xmark"></i></button></span>';
         });
@@ -500,13 +524,6 @@
     // ── Experience ──
     function renderExperience(exp) {
       const list = document.getElementById('expList');
-      let years = 0;
-      exp.forEach(e => {
-        const start = e.start_year || null;
-        const end = e.is_current ? new Date().getFullYear() : (e.end_year || null);
-        if (start && end && end >= start) years += (end - start);
-      });
-      setText('statYears', years);
       if (!exp.length) { list.innerHTML = '<div class="muted" style="font-size:13px">Ingen erfaring tilføjet endnu.</div>'; return; }
       list.innerHTML = exp.map(e => {
         const period = (e.start_year || '?') + ' – ' + (e.is_current ? 'nu' : (e.end_year || '?'));
@@ -514,6 +531,8 @@
         return '<div class="tlx ' + (e.is_current ? 'current' : '') + '"><div class="tlx-card"><div class="tlx-top">' +
           '<div><div class="tlx-title">' + esc(e.title) + '</div><div class="tlx-sub">' + esc(e.company || '') + '</div></div>' +
           '<div style="display:flex;align-items:center;gap:6px"><span class="tlx-period">' + esc(period) + '</span>' +
+          askAbout('exp', e.id, 'Tal med AI om jobbet') +
+          '<a class="skill-ai" href="' + URLS.myCv + '#experience-' + Number(e.id) + '" title="Ret i CV" aria-label="Ret jobbet i CV"><i class="fa-solid fa-file-lines"></i></a>' +
           '<button class="row-x edit" title="Rediger" onclick="editExperience(' + Number(e.id) + ')"><i class="fa-solid fa-pen"></i></button>' +
           '<button class="row-x" title="Fjern" onclick="removeExperience(' + Number(e.id) + ')"><i class="fa-solid fa-xmark"></i></button></div></div>' +
           (dur != null ? '<span class="tlx-dur">' + dur + ' år</span>' : '') +
@@ -645,13 +664,16 @@
         '<div class="ord-kpi ' + (sum.overdue ? 'alert' : '') + '"><div class="v">' + (sum.overdue || 0) + '</div><div class="l">Overskredet</div></div>';
       list.innerHTML = orders.map(o => {
         const sub = [];
-        if (o.deadline) sub.push((o.overdue ? '<span class="over">Frist overskredet</span>' : 'Frist ' + esc((o.deadline || '').slice(0, 10))));
-        if (o.approval_label) sub.push(esc(o.approval_label));
+        const stage = o.case && o.case.stage;
+        if (o.case) sub.push(esc(o.case.next_step));
+        const anchor = {customer_change:'#aendring', learner:'#deltagelse', done:'#completion', outcome:'#completion'}[stage] || '';
+        if (o.deadline) sub.push((o.overdue ? '<span class="over">Frist overskredet</span>' : 'Frist ' + esc((o.deadline || '').slice(0, 10).split('-').reverse().join('.'))));
+        if (!o.case && o.approval_label) sub.push(esc(o.approval_label));
         const price = (o.price != null) ? (Number(o.price).toLocaleString('da-DK') + ' kr.') : '';
-        return '<div class="ord-row"><div class="ord-main"><div class="ord-title">' + esc(o.title) + '</div>' +
+        return '<a class="ord-row" style="text-decoration:none;color:inherit" href="/min-ordre/' + encodeURIComponent(o.order_id) + anchor + '"><div class="ord-main"><div class="ord-title">' + esc(o.title) + '</div>' +
           (sub.length ? '<div class="ord-sub">' + sub.join(' · ') + '</div>' : '') + '</div>' +
           (price ? '<span class="ord-price">' + price + '</span>' : '') +
-          '<span class="ord-badge" data-s="' + esc(o.state) + '">' + esc(o.status_label) + '</span></div>';
+          '<span class="ord-badge" data-s="' + esc(o.state) + '">' + esc(o.status_label) + '</span></a>';
       }).join('');
     }
 
@@ -663,7 +685,17 @@
       if (p.preferred_location) chips += '<span class="fm-badge"><i class="fa-solid fa-location-dot"></i> ' + esc(p.preferred_location) + '</span>';
       chips += '<span class="fm-badge teal dot">Aktiv</span>';
       meta.innerHTML = chips;
-      document.getElementById('cvGoals').textContent = p.goals ? p.goals : 'Intet karrieremål sat endnu.';
+      const goals = document.getElementById('cvGoals');
+      goals.textContent = p.goals || '';
+      const active = (p.learning_goals || []).filter(g => ['aktiv', 'active'].includes(g.status));
+      active.forEach(g => {
+        const link = document.createElement('a');
+        link.href = '/mine-maal#goal-' + Number(g.id);
+        link.style.display = 'block';
+        link.textContent = g.title;
+        goals.appendChild(link);
+      });
+      if (!goals.textContent) goals.textContent = 'Intet karrieremål sat endnu.';
       const tt = document.getElementById('cvTargetText');
       if (tt) tt.textContent = p.target_role ? ('Ønsket rolle: ' + p.target_role) : 'Ingen ønsket rolle sat';
     }
@@ -692,7 +724,7 @@
           if (d && d.success !== false) {
             if (_profile) _profile.target_role = next;
             toast('Ønsket rolle opdateret.');
-            renderTargetRole(); renderCompleteness(); loadSkillGaps();
+            renderTargetRole(); renderCompleteness(); loadSkillGaps(); loadCvSummary();
           } else { toast((d && d.error) || 'Kunne ikke gemme.', false); }
         })
         .catch(() => toast('Der opstod en fejl.', false));
@@ -754,13 +786,14 @@
           const courses = (s.courses || []).map(c =>
             '<a class="path-course" href="/products/' + encodeURIComponent(c.handle || '') + '" target="_blank">' + esc(c.title || '') + '</a>').join('');
           return '<div class="path-step' + (isDone ? ' is-done' : '') + '">' +
-            '<button class="path-check' + (isDone ? ' checked' : '') + '" onclick="togglePathStep(' + p.id + ',' + order + ', ' + (!isDone) + ')" title="' + (isDone ? 'Markér som ikke gennemført' : 'Markér som gennemført') + '">' +
+            '<button ' + (s.completion_source === 'verified_order' ? 'disabled ' : '') + 'class="path-check' + (isDone ? ' checked' : '') + '" onclick="togglePathStep(' + p.id + ',' + order + ', ' + (!isDone) + ')" title="' + (isDone ? 'Markér som ikke gennemført' : 'Markér som gennemført') + '">' +
             '<i class="fa-solid ' + (isDone ? 'fa-check' : 'fa-circle-notch') + '"></i></button>' +
-            '<div style="flex:1"><div class="path-topic' + (isDone ? ' done-text' : '') + '">' + esc(s.topic || '') + '</div>' +
+            '<div style="flex:1"><div class="path-topic' + (isDone ? ' done-text' : '') + '">' + esc(s.topic || s.title || s.course_title || '') + '</div>' +
             (s.reason ? '<div class="path-reason">' + esc(s.reason) + '</div>' : '') +
             (courses ? '<div class="path-courses">' + courses + '</div>' : '') + '</div></div>';
         }).join('');
         return '<div class="path-card"><div class="path-head">' +
+          '<a class="profile-focus" href="/min-laering/forloeb#personal-' + Number(p.id) + '">Åbn forløb</a>' +
           '<i class="fa-solid fa-route"></i> ' + esc(p.title || 'Læringssti') + statusBadge +
           (totals.length ? '<span class="path-totals">' + totals.join(' · ') + '</span>' : '') +
           '<div style="display:flex;gap:6px;margin-left:auto;align-items:center">' + statusAction + deleteAction + '</div>' +
@@ -816,18 +849,23 @@
         .catch(() => { const b = document.getElementById('pathsList'); if (b) b.innerHTML = '<div class="muted" style="font-size:13px">Kunne ikke indlæse læringsstier.</div>'; });
     }
 
+    let cvRevision = 0;
     function loadCvSummary() {
+      const current = ++cvRevision;
       const badge = document.getElementById('cvStatusBadge');
       const box = document.getElementById('cvWidgetContent');
       if (!box) return;
       api('/api/cv/summary')
         .then(data => {
+          if (current !== cvRevision) return;
           if (!data || !data.success) {
             if (badge) badge.textContent = 'Fejl';
             box.innerHTML = '<div class="muted" style="font-size:13px">Kunne ikke hente CV-oversigt.</div>';
             return;
           }
           const s = data.summary || {};
+          // CV statistics merge overlapping jobs.
+          setText('statYears', s.years || 0);
           const q = s.quality || {};
           if (badge) {
             badge.textContent = data.has_cv ? ('CV-styrke ' + (q.score || 0) + '%') : 'Intet CV endnu';
@@ -847,7 +885,7 @@
           }
           const kpi = (v, l) => '<div class="cv-widget-kpi"><div class="val">' + esc(v) + '</div><div class="lbl">' + esc(l) + '</div></div>';
           const next = (q.top || []).slice(0, 2).map(c =>
-            '<div class="cv-widget-exp-item"><i class="fa-solid fa-lightbulb" style="color:var(--fm-gold);margin-right:6px"></i><strong>' + esc(c.label) + '</strong>' +
+            '<div class="cv-widget-exp-item"><i class="fa-solid fa-lightbulb" style="color:var(--fm-gold);margin-right:6px"></i><a href="' + URLS.myCv + '#check-' + encodeURIComponent(c.key) + '"><strong>' + esc(c.label) + '</strong></a>' +
             (c.advice ? '<span class="muted" style="display:block;font-size:12.5px;margin-left:20px">' + esc(c.advice) + '</span>' : '') + '</div>'
           ).join('');
           box.innerHTML =
@@ -874,6 +912,11 @@
       const box = document.getElementById('gapsList');
       if (!box) return;
       if (!gaps || !gaps.length) {
+        if (_profile && _profile.target_role) {
+          box.innerHTML = '<p>Ingen registrerede gab for ' + esc(_profile.target_role) + ' lige nu.</p>' +
+            '<a class="profile-focus" href="' + URLS.chat + '?from=profile&amp;focus=section:target_role">Gennemgå din retning med AI</a>';
+          return;
+        }
         box.innerHTML = '<div class="muted" style="font-size:13px">Sæt en <b>målrolle</b> på din profil — så viser vi gabet mellem dit niveau og dine mål (på en 1-5 skala) og foreslår kurser der lukker det.</div>';
         return;
       }
@@ -893,13 +936,18 @@
             '<div style="position:absolute;left:0;top:0;height:100%;width:' + curPct + '%;background:var(--fm-primary)"></div>' +
           '</div>' +
           '<div style="display:flex;justify-content:space-between;margin-top:3px;font-size:10px;color:var(--fm-ink-3)"><span>' + esc(g.current_label || '') + '</span><span>mål: ' + esc(g.target_label || '') + '</span></div>' +
+          '<div class="profile-followup"><a class="profile-focus" href="{{ url_for('catalog.catalog_index') }}?q=' + encodeURIComponent(g.skill) + '">Find kurser</a>' +
+          '<a class="profile-focus" href="' + URLS.chat + '?from=profile&amp;focus=section:skills&amp;intent=' +
+            encodeURIComponent('Lav en konkret plan for at styrke ' + g.skill + ' med udgangspunkt i min profil.') + '">Lav en plan med AI</a></div>' +
         '</div>';
       }).join('');
     }
 
+    let gapRevision = 0;
     function loadSkillGaps() {
+      const current = ++gapRevision;
       api('/api/profile/skill-gaps')
-        .then(d => renderSkillGaps((d && d.gaps) || []))
+        .then(d => { if (current === gapRevision) renderSkillGaps((d && d.gaps) || []); })
         .catch(() => { const b = document.getElementById('gapsList'); if (b) b.innerHTML = '<div class="muted" style="font-size:13px">Kunne ikke indlæse kompetencegab.</div>'; });
     }
 
@@ -916,10 +964,15 @@
       renderCompleteness();
     }
 
+    let profileRevision = 0;
     function load() {
+      const current = ++profileRevision;
       api('/api/profile/full').then(data => {
+        if (current !== profileRevision) return;
         if (data && data.success && data.profile) {
           paint(data.profile);
+          loadSkillGaps();
+          loadCvSummary();
         } else {
           document.getElementById('cvHeadline').textContent = 'Kunne ikke indlæse profildata.';
         }
@@ -1095,8 +1148,7 @@
     load();
     loadOrders();
     loadLearningPaths();
-    loadSkillGaps();
-    loadCvSummary();
+    window.addEventListener('fm:profile-changed', () => { load(); loadOrders(); loadLearningPaths(); });
   })();
 </script>
 {% endblock %}

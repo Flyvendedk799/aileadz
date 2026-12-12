@@ -666,7 +666,7 @@ def paths_for_learner(cur, username, user_id=None, company_id=None):
             "kind": "personal", "id": p["id"], "title": p.get("title") or "Din læringssti",
             "done": sum(1 for s in steps if s["done"]), "total": len(steps),
             "completed": p.get("status") == "fuldfoert", "due_date": None,
-            "url": "/profil#paths", "steps": steps,
+            "url": "/profil#learning-paths", "steps": steps,
         })
     return out
 

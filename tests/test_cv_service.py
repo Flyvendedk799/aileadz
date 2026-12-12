@@ -173,6 +173,7 @@ class ExportTests(unittest.TestCase):
         self.assertTrue(card["sections"]["skills"][0]["verified"])
         self.assertEqual(card["fit"]["gaps"], ["Projektledelse", "PRINCE2", "Agile"])
         self.assertTrue(card["next_steps"])
+        self.assertEqual(card["next_checks"], [c["key"] for c in cv_service.analyse(cv)["top"]])
         json.dumps(card)
 
 

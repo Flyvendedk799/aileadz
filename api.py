@@ -1545,7 +1545,7 @@ def get_profile_orders_api():
             cur.execute(
                 """
                 SELECT co.order_id, co.product_title, co.price, co.status,
-                       co.created_at, co.completion_deadline, co.completion_status,
+                       co.created_at, co.completion_deadline, co.completion_status, co.variant_date,
                        oa.status AS approval_status
                 FROM course_orders co
                 LEFT JOIN order_approvals oa ON oa.order_id = co.order_id
@@ -1554,11 +1554,13 @@ def get_profile_orders_api():
                 """,
                 (username, user_id),
             )
+            import order_fulfillment
             rows = cur.fetchall() or []
+            cases = order_fulfillment.case_states(cur, rows[:limit])
             cur.close()
             now = datetime.datetime.now()
             for r in rows:
-                raw_status = (r.get('status') or 'pending')
+                raw_status = order_lifecycle.normalize_status(r.get('status') or 'pending')
                 deadline = r.get('completion_deadline')
                 state = _ORDER_STATE.get(raw_status, 'afventer')
                 overdue = bool(
@@ -1568,6 +1570,7 @@ def get_profile_orders_api():
                 price = r.get('price')
                 items.append({
                     'order_id': r.get('order_id'),
+                    'case': cases.get(r.get('order_id')),
                     'title': r.get('product_title') or 'Ukendt kursus',
                     'created_at': r.get('created_at').isoformat() if r.get('created_at') else None,
                     'status': raw_status,
@@ -1588,7 +1591,7 @@ def get_profile_orders_api():
     summary = {
         'total': len(items),
         'afventer': sum(1 for i in items if i['state'] in ('afventer', 'afventer_godkendelse')),
-        'aktive': sum(1 for i in items if i['state'] == 'godkendt'),
+        'aktive': sum(1 for i in items if i['state'] in ('godkendt', 'booket')),
         'gennemfoert': sum(1 for i in items if i['state'] == 'gennemfoert'),
         'overdue': sum(1 for i in items if i['overdue']),
     }

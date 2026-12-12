@@ -345,7 +345,7 @@ class SurfaceTemplateTests(unittest.TestCase):
 
     def test_every_handoff_focus_in_templates_is_one_the_server_accepts(self):
         for rel in ("templates/fm/my_profile.html", "templates/fm/_cv_import.html"):
-            for focus in re.findall(r"focus=(section:[a-z\-]+)", _read(rel)):
+            for focus in re.findall(r"focus=(section:[a-z_\-]+)", _read(rel)):
                 self.assertEqual(sc.normalize_context({"focus": focus}).get("focus"), focus, (rel, focus))
 
     def test_cv_import_hands_off_with_context(self):

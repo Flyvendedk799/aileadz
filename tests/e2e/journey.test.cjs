@@ -265,6 +265,61 @@ test('the course provider sees its orders in the vendor portal, in the theme it 
   await context.close();
 });
 
+test('profile, CV and assistant share a job and retry only unsaved changes', async () => {
+  const page = await as('ada');
+  const context = page.context();
+  try {
+    await page.go('/profil');
+    await page.locator('#experience .ch-add').click();
+    await page.fill('#expTitle', 'Projektansvarlig');
+    await page.fill('#expCompany', 'Demofirma');
+    await page.locator('#addExp .btn-primary').click();
+    const job = page.locator('#expList a[href*="#experience-"]').first();
+    await job.waitFor();
+    const url = await job.getAttribute('href');
+    const id = url.split('#experience-')[1];
+    const cv = await context.newPage();
+    await cv.route('**/api/cv/improve', route => route.fulfill({ json: { success: true, suggestion: 'Ledte projektet' } }));
+    await cv.goto(BASE + url);
+    const draft = cv.locator('[data-cv-editor-text]');
+    await draft.fill('Min egen tekst');
+    await cv.locator('[data-cv-editor-coach]').click();
+    await cv.locator('[data-coach-use]').click();
+    assert.equal(await draft.inputValue(), 'Ledte projektet');
+    await cv.locator('[data-cv-undo]').click();
+    assert.equal(await draft.inputValue(), 'Min egen tekst');
+    const discuss = await cv.locator('[data-cv-discuss]').getAttribute('href');
+    await cv.locator('[data-cv-editor-save]').click();
+    await page.locator('#expList').getByText('Min egen tekst').waitFor();
+    const chat = await context.newPage();
+    let handoff;
+    const saved = [];
+    await chat.route('**/app1/ask', route => {
+      handoff = route.request().postDataJSON().context;
+      const items = ['A', 'B', 'C'].map(name => ({ section: 'skills', message: 'Fjern ' + name,
+        confirm: { action: 'remove_skill', data: { name } } }));
+      const events = [{ type: 'chunk', content: 'Vælg ændringer' }, { type: 'profile_confirm_batch', items }, { type: 'done' }];
+      return route.fulfill({ contentType: 'text/event-stream', body: events.map(e => 'data: ' + JSON.stringify(e) + '\n\n').join('') });
+    });
+    await chat.route('**/app1/confirm_profile_update', route => {
+      saved.push(route.request().postDataJSON().data.name);
+      return route.fulfill({ json: { status: saved.length === 2 ? 'error' : 'success' } });
+    });
+    await chat.goto(BASE + discuss);
+    await chat.locator('.pbatch input').last().uncheck();
+    assert.deepEqual(handoff, { from: 'cv', focus: 'exp:' + id });
+    assert.equal(await chat.locator('#profileReturn a').first().getAttribute('href'), url);
+    await chat.locator('.pcard .p-save').click();
+    await chat.getByText('Gem valgte (1)').click();
+    await chat.locator('.profile-links').waitFor();
+    assert.deepEqual(saved, ['A', 'B', 'B']);
+    const check = page.locator('#cvWidgetContent a[href*="#check-"]').first();
+    const checkHref = await check.getAttribute('href');
+    await cv.goto(BASE + checkHref);
+    await cv.locator('.cvs-check:target').waitFor();
+  } finally { await page.close_(); }
+});
+
 test('another employee cannot open the order, and nothing answered with a server error', async () => {
   const page = await as('medarbejder');
   const response = await page.go('/min-ordre/' + state.orderId);

@@ -34,20 +34,26 @@
   function catalogUrl(q) { return "/catalog?q=" + encodeURIComponent(q || ""); }
 
   /* ---------------- refresh ---------------- */
+  let revision = 0;
   function refresh() {
+    const current = ++revision;
     doc.classList.add("is-loading");
     const prefs = (state.cv || {}).prefs;
     return api("/api/cv/document" + (prefs ? "?prefs=" + encodeURIComponent(JSON.stringify(prefs)) : "")).then((res) => {
+      if (current !== revision) return;
       if (!res.ok || !res.d.success) throw new Error("load");
       state = { cv: res.d.cv || {}, quality: res.d.quality || {} };
       doc.innerHTML = res.d.html || "";
       renderAll();
-    }).catch(() => { /* keep the last good render */ })
-      .then(() => doc.classList.remove("is-loading"));
+    }).catch(() => {
+      if (current === revision) notice("CV-visningen kunne ikke opdateres. Genindlæs siden for at se de seneste ændringer.");
+    }).then(() => { if (current === revision) doc.classList.remove("is-loading"); });
   }
 
   /* ---------------- hero ---------------- */
   function renderHero() {
+    const intro = document.querySelector(".cvs-first-run");
+    if (intro) intro.hidden = !!state.cv.has_content;
     const q = state.quality || {};
     const st = (state.cv || {}).stats || {};
     const ring = document.getElementById("cvsRing");
@@ -86,7 +92,7 @@
     const rank = { vigtig: 0, tip: 1 };
     todo.sort((a, b) => (rank[a.severity] - rank[b.severity]) || (b.weight - a.weight));
     const done = checks.filter((c) => c.ok);
-    const item = (c) => '<li class="cvs-check is-' + esc(c.ok ? "ok" : c.severity) + '">' +
+    const item = (c) => '<li id="check-' + esc(c.key) + '" class="cvs-check is-' + esc(c.ok ? "ok" : c.severity) + '">' +
       '<i class="fa-solid ' + (c.ok ? "fa-circle-check" : (c.severity === "vigtig" ? "fa-circle-exclamation" : "fa-lightbulb")) + '"></i>' +
       "<div><div class=\"cvs-check-label\">" + esc(c.label) + "</div>" +
       (c.advice ? '<div class="cvs-check-advice">' + esc(c.advice) + "</div>" : "") + actionButton(c.action) + "</div></li>";
@@ -229,7 +235,11 @@
       value = job.description || "";
       title = job.title + (job.company ? ", " + job.company : "");
     }
-    editing = { section: section, id: id };
+    editing = { section, id };
+    const focus = section === "experience" ? "exp:" + id : "section:" + (section === "target_role" ? "target_role" : "summary");
+    $d("[data-cv-discuss]").href = "/chat?from=cv&focus=" + encodeURIComponent(focus);
+    $d("[data-cv-undo]").hidden = true;
+    $d("[data-cv-editor-coach]").disabled = false;
     $d("#cvsEditorTitle").textContent = title;
     $d("[data-cv-editor-label]").textContent = spec.label;
     $d("[data-cv-editor-hint]").textContent = spec.hint;
@@ -244,13 +254,19 @@
     ta.focus();
     if (runCoach && spec.coach) coach();
   }
-  function closeEditor() {
+  function resetEditor() {
     editing = null;
+    if (/^#experience-\d+$/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+  }
+  function closeEditor() {
+    resetEditor();
     if (typeof dlg.close === "function") dlg.close(); else dlg.removeAttribute("open");
   }
   function coach() {
     if (!editing) return;
-    const draft = $d("[data-cv-editor-text]").value.trim();
+    const session = editing;
+    const original = $d("[data-cv-editor-text]").value;
+    const draft = original.trim();
     const body = { section: editing.section };
     if (editing.section === "experience") {
       body.id = editing.id;
@@ -267,6 +283,7 @@
     btn.disabled = true;
     track("cv_coach", { section: editing.section });
     json("POST", "/api/cv/improve", body).then((res) => {
+      if (session !== editing) return;
       const d = res.d || {};
       if (!res.ok || !d.success) throw new Error(d.error || "CV-coachen kunne ikke svare.");
       let html = '<div class="cvs-coach-text">' + esc(d.suggestion) + "</div>";
@@ -279,16 +296,25 @@
         '<button type="button" class="btn btn-ghost btn-sm" data-coach-keep>Behold min tekst</button></div>';
       out.innerHTML = html;
       out.querySelector("[data-coach-use]").addEventListener("click", () => {
-        $d("[data-cv-editor-text]").value = d.suggestion;
+        if (session !== editing) return;
+        const field = $d("[data-cv-editor-text]");
+        if (field.value !== original) {
+          status("Din tekst er ændret. Bed om et nyt forslag til den nyeste tekst.", true);
+          return;
+        }
+        session.before = original;
+        field.value = d.suggestion;
+        $d("[data-cv-undo]").hidden = false;
         out.hidden = true;
         status("Forslaget er sat ind. Ret det til, og klik Gem.");
       });
       out.querySelector("[data-coach-keep]").addEventListener("click", () => { out.hidden = true; });
-    }).catch((err) => { out.textContent = (err && err.message) || "CV-coachen er midlertidigt utilgængelig."; })
-      .then(() => { btn.disabled = false; });
+    }).catch((err) => { if (session === editing) out.textContent = (err && err.message) || "CV-coachen er midlertidigt utilgængelig."; })
+      .then(() => { if (session === editing) btn.disabled = false; });
   }
   function save() {
     if (!editing) return;
+    const session = editing;
     const value = $d("[data-cv-editor-text]").value.trim();
     const btn = $d("[data-cv-editor-save]");
     btn.disabled = true;
@@ -303,13 +329,22 @@
     }
     req.then((res) => {
       if (!res.ok || res.d.success === false) throw new Error();
-      track("cv_edit", { section: editing.section });
-      closeEditor();
+      track("cv_edit", { section: session.section });
+      window.fmProfileChanged?.();
+      if (editing === session) closeEditor();
       return refresh();
-    }).catch(() => status("Det blev ikke gemt. Prøv igen.", true))
+    }).catch(() => { if (editing === session) status("Det blev ikke gemt. Prøv igen.", true); })
       .then(() => { btn.disabled = false; });
   }
   if (dlg) {
+    dlg.addEventListener("close", () => { if (!dlg.open) resetEditor(); });
+    $d("[data-cv-undo]").addEventListener("click", () => {
+      if (!editing || editing.before === undefined) return;
+      $d("[data-cv-editor-text]").value = editing.before;
+      $d("[data-cv-undo]").hidden = true;
+      status("Din oprindelige tekst er gendannet.");
+    });
+    $d("[data-cv-editor-text]").addEventListener("input", () => { $d("[data-cv-undo]").hidden = true; });
     dlg.querySelectorAll("[data-cv-editor-close]").forEach((b) => b.addEventListener("click", closeEditor));
     $d("[data-cv-editor-save]").addEventListener("click", save);
     $d("[data-cv-editor-coach]").addEventListener("click", coach);
@@ -345,7 +380,26 @@
     if (t.matches && t.matches("[data-cv-section]")) savePrefs({ hidden: currentSectionsHidden() });
   });
   document.addEventListener("fm:cv-applied", refresh);
-
+  window.addEventListener("fm:profile-changed", () => {
+    if (editing) status("Din profil er ændret i en anden fane. Din kladde er bevaret.");
+    refresh();
+  });
+  function openLinkedJob() {
+    if (location.hash.startsWith("#check-")) {
+      const id = location.hash.slice(1);
+      const check = (state.quality.checks || []).find(c => "check-" + c.key === id);
+      if (check && check.ok) { showDone = true; renderChecks(); }
+      const target = document.getElementById(id) || document.getElementById("cvsChecks");
+      if (target) target.scrollIntoView({block: "center"});
+      return;
+    }
+    const match = /^#experience-(\d+)$/.exec(location.hash);
+    if (!match || editing) return;
+    if (findJob(match[1])) openEditor("experience", match[1], false);
+    else notice("Dette job findes ikke længere på dit CV.");
+  }
+  window.addEventListener("hashchange", openLinkedJob);
   renderAll();
+  openLinkedJob();
   track("cv_studio_open", { score: (state.quality || {}).score || 0 });
 })();

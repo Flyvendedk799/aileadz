@@ -289,6 +289,25 @@ def complete_course_steps(cur, company_id, user_id, order_id):
     return moved
 
 
+def learner_goal_orders(cur, company_id, user_id):
+    """Live course evidence for personal goals. Recheck ownership after substitutions."""
+    links = goals(cur, company_id, user_id)
+    pairs = {(link["goal_id"], action["order_id"]) for link in links for action in link["actions"]
+             if action.get("kind") == "course" and action.get("order_id")}
+    if not pairs:
+        return {}
+    ids = sorted({order_id for _, order_id in pairs})
+    cur.execute("SELECT order_id, product_title, status FROM course_orders WHERE company_id=%s AND user_id=%s "
+                "AND order_id IN (" + ",".join(["%s"] * len(ids)) + ") ORDER BY created_at DESC",
+                [company_id, user_id] + ids)
+    result = {}
+    for row in cur.fetchall() or []:
+        for goal_id, order_id in pairs:
+            if row["order_id"] == order_id:
+                result.setdefault(goal_id, []).append(row)
+    return result
+
+
 def goals(cur, company_id, user_id=None, *, hr=False):
     clause = ' AND l.shared=1' if hr else ' AND l.user_id=%s'
     cur.execute('SELECT l.*,g.title,g.status,g.username AS goal_username,u.username AS link_username '

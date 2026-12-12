@@ -110,11 +110,12 @@ STATUS_HINTS = {
 # ── Where a request stands and who acts next ────────────────────────────────
 # One reading of an order for everyone who asks about it: the learner, HR, the
 # provider, and the three assistants. ``waiting_on`` is the party whose move it
-# is ('approver', 'booker', 'learner', 'verifier', 'manager') or None when nobody
+# is ('approver', 'booker', 'customer', 'learner', 'verifier', 'manager') or None when nobody
 # has to do anything.
 _CASE = {
     "approver": ("lederen eller HR", "Bestillingen venter på godkendelse fra lederen eller HR."),
     "booker": ("HR eller udbyderen", "Bestillingen er godkendt og venter på, at HR eller udbyderen bekræfter pladsen."),
+    "customer_change": ("deltageren eller HR", "Udbyderen har foreslået en ændring. Deltageren eller HR skal tage stilling, før bookingen ændres."),
     "change": ("HR eller udbyderen", "Et ændringsønske venter på svar. Bookingen og budgettet gælder, indtil det er accepteret."),
     "course": (None, "Pladsen er bekræftet. Der sker ikke mere, før kurset har fundet sted."),
     "learner": ("deltageren", "Kurset har fundet sted. Deltageren kan nu indsende sin deltagelse."),
@@ -126,7 +127,7 @@ _CASE = {
 }
 
 
-def case_state(status, *, pending_change=False, taken_place=False, attendance_reported=False, outcome_pending=False):
+def case_state(status, *, pending_change=False, vendor_change=False, taken_place=False, attendance_reported=False, outcome_pending=False):
     """``{status, status_label, stage, waiting_on, waiting_on_label, next_step}`` for an order.
 
     Pure: the caller supplies the facts (an open change request, whether the course
@@ -140,7 +141,7 @@ def case_state(status, *, pending_change=False, taken_place=False, attendance_re
         stage, who = "booker", "booker"
     elif status == BOOKED:
         if pending_change:
-            stage, who = "change", "booker"
+            stage, who = ("customer_change", "customer") if vendor_change else ("change", "booker")
         elif attendance_reported:
             stage, who = "verifier", "verifier"
         elif taken_place:

@@ -81,15 +81,47 @@
           <div>
             <span class="fm-eyebrow"><i class="fa-solid fa-hand-sparkles"></i> Goddag{% if session.get('user') %}, {{ session.get('user') }}{% endif %}</span>
             <h1 class="emp-hello">Velkommen til <em>din læring</em>.</h1>
+            {% if next_actions %}
+            <p class="emp-sub">Du har {{ next_actions|length }} {{ 'opgave' if next_actions|length == 1 else 'opgaver' }} om dine kurser.</p>
+            <div class="emp-cta"><a class="btn btn-primary" href="#next-actions">Se dine opgaver ↓</a></div>
+            {% elif hr_assignments and hr_assignments[0].status != 'completed' %}
+            <p class="emp-sub">Fortsæt med {{ hr_assignments[0].path_name }}</p>
+            <div class="emp-cta"><a class="btn btn-primary" href="{{ url_for('learning.assignment',progress_id=hr_assignments[0].id) }}">Åbn næste trin</a></div>
+            {% elif active_path and has_endpoint('learning.my_paths') %}
+            <p class="emp-sub">Fortsæt med {{ active_path.title }}</p>
+            <div class="emp-cta"><a class="btn btn-primary" href="{{ url_for('learning.my_paths') }}#personal-{{ active_path.id }}">Åbn din læringssti</a></div>
+            {% elif goals %}
+            <p class="emp-sub">Arbejd videre med dit mål · {{ goals[0].title }}</p>
+            <div class="emp-cta"><a class="btn btn-primary" href="{{ url_for('futurematch.chat', **{'from':'goals','focus':'goal:' ~ goals[0].id}) }}">Planlæg med AI</a></div>
+            {% else %}
             <p class="emp-sub">Spørg AI-assistenten om dit næste skridt baseret på din profil, eller udforsk kurser i kataloget.</p>
             <div class="emp-cta">
               <a href="{{ url_for('futurematch.chat') }}" class="btn btn-primary"><i class="fa-solid fa-comment-dots"></i> Spørg AI-assistenten</a>
               <a href="{{ url_for('catalog.catalog_index') }}" class="btn btn-ghost"><i class="fa-solid fa-graduation-cap"></i> Udforsk kurser</a>
             </div>
+            {% endif %}
           </div>
         </section>
         {% endif %}
 
+        {% if next_actions or last_completed %}
+        <section class="fm-card" style="margin:16px 0;padding:18px" aria-labelledby="next-actions">
+          <h2 class="fm-section-title" id="next-actions">Næste skridt</h2>
+          {% for item in next_actions %}
+          <div class="order-row" style="flex-wrap:wrap">
+            <div style="flex:1;min-width:min(220px,100%)"><strong>{{ item.title }}</strong>
+              <div class="muted">{{ item.case.next_step }}</div></div>
+            <a class="btn btn-primary btn-sm" href="{{ item.url }}">{{ item.label }}</a>
+          </div>
+          {% endfor %}
+          {% if last_completed %}
+          <div class="order-row" style="flex-wrap:wrap">
+            <div style="flex:1;min-width:min(220px,100%)">Senest gennemført · <strong>{{ last_completed.title }}</strong></div>
+            <a class="btn btn-soft btn-sm" href="{{ last_completed.url }}#completion">Se kompetencer og næste kursus</a>
+          </div>
+          {% endif %}
+        </section>
+        {% endif %}
         <!-- Two column: recommended + side -->
         <div class="split" style="margin-top:8px">
           <div>
@@ -173,7 +205,7 @@
                   </span>
                   <div style="flex:1;min-width:0">
                     <div style="font-weight:650;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ o.title }}</div>
-                    <div style="font-size:12px;color:var(--fm-ink-3)">{{ o.created_at.strftime('%d.%m.%Y') if o.created_at else '' }}</div>
+                    <div style="font-size:12px;color:var(--fm-ink-3)">{{ o.case.next_step if o.case else '' }}</div>
                   </div>
                   <span class="fm-badge {{ 'green' if o.state == 'gennemfoert' else ('indigo' if o.state == 'booket' else ('teal' if o.state == 'godkendt' else ('red' if o.state in ('annulleret','afvist') else 'amber'))) }}" style="white-space:nowrap">{{ o.status_label }}</span>
                   <i class="fa-solid fa-chevron-right" style="font-size:11px;color:var(--fm-ink-3)" aria-hidden="true"></i>

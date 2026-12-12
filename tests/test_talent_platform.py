@@ -92,6 +92,23 @@ def test_role_versions_and_tenant_isolation(env):
     assert client(app,4,8).get('/muligheder').status_code==404
 
 
+def test_private_goal_tracks_owned_course_and_drops_reassigned_order(env):
+    db, app = env
+    db.execute("INSERT INTO course_orders(order_id,company_id,user_id,username,product_title,status) "
+               "VALUES ('mine',7,1,'ada','Projektledelse','booked')")
+    cur = db.connection.cursor()
+    with app.test_request_context():
+        svc.link_goal(cur, 7, 1, 1, 'Python | 4', '2030-01-01',
+                      [dict(kind='course', title='Projektledelse', order_id='mine')], False)
+    assert svc.learner_goal_orders(cur, 7, 1)[1][0]['status'] == 'booked'
+    assert not svc.goals(cur, 7, hr=True)
+    assert not svc.learner_goal_orders(cur, 7, 2)
+    db.execute("UPDATE course_orders SET status='completed' WHERE order_id='mine'")
+    assert svc.learner_goal_orders(cur, 7, 1)[1][0]['status'] == 'completed'
+    db.execute("UPDATE course_orders SET user_id=2, username='bo' WHERE order_id='mine'")
+    assert not svc.learner_goal_orders(cur, 7, 1)
+
+
 def test_goal_sharing_and_unsharing_is_explicit(env):
     db,app=env
     cur=db.connection.cursor()

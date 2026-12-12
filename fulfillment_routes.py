@@ -194,6 +194,12 @@ def order_sections(ctx, row, *, vendor=False, post_url=None):
         "outcome_review": status == orders.lc.COMPLETED and may_review and bool(review),
         "outcome_summary": status == orders.lc.COMPLETED and not may_review and (review or {}).get("status") == "completed",
     }
+    case = orders.lc.case_state(
+        status, pending_change=bool(pending_change),
+        vendor_change=(pending_change or {}).get("requested_kind") == "vendor",
+        taken_place=not held_message, attendance_reported=completion_state == "reported",
+        outcome_pending=bool(review and review.get("status") != "completed"),
+    )
     approval_url = None
     if show["pending"] and manager and not vendor:
         approval_url = url_for("hr_dashboard.pending_approvals")
@@ -205,6 +211,7 @@ def order_sections(ctx, row, *, vendor=False, post_url=None):
     return {
         "order_id": order_id,
         "status": status,
+        "case": case,
         "actors": actors,
         "visible": [name for name in ("pending", "booking_card", "book_form", "changes_list", "change_request", "attendance", "outcome_review", "outcome_summary") if show[name]],
         "show": show,

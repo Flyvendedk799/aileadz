@@ -103,7 +103,9 @@ test('HR books it; the course took place earlier than the ordered session', asyn
 
 test('employee sees the booking and reports attendance', async () => {
   const page = await as('ada');
-  await page.go('/min-ordre/' + state.orderId);
+  await page.go('/min-laering');
+  await page.locator(`a[href="/min-ordre/${state.orderId}#deltagelse"]`).click();
+  await page.locator('.journey[data-stage="learner"]').waitFor();
   await assert.doesNotReject(page.getByText('E2E-REF-1').first().waitFor());
   const note = page.locator('[name="evidence_note"]');
   await note.fill('Deltog hele dagen. Kursusbevis følger.');
@@ -117,7 +119,11 @@ test('employee sees the booking and reports attendance', async () => {
 
 test('HR verifies attendance and the order is completed', async () => {
   const page = await as('hr');
-  await page.go('/hr/order/' + state.orderId + '/details');
+  await page.go('/hr/approvals');
+  const task = page.locator(`#opgaver a[href="/hr/order/${state.orderId}/details#deltagelse"]`);
+  if (!await task.isVisible()) await task.locator('xpath=ancestor::details').locator('summary').click();
+  await task.click();
+  await page.locator('.journey[data-stage="verifier"]').waitFor();
   const verify = page.locator('form:has([name="action"][value="verify"])');
   await verify.locator('[name="note"]').fill('Bekræftet med udbyderen');
   await submit(page, verify.getByRole('button', { name: 'Bekræft gennemført kursus' }));
@@ -128,7 +134,9 @@ test('HR verifies attendance and the order is completed', async () => {
 
 test('the completed course reaches the employee: orders, CV and development workspace', async () => {
   const page = await as('ada');
-  await page.go('/min-ordre/' + state.orderId);
+  await page.go('/min-laering');
+  await page.locator(`a[href="/min-ordre/${state.orderId}#completion"]`).click();
+  await page.locator('#completion').waitFor();
   await assert.doesNotReject(page.getByText('Gennemført').first().waitFor());
   await assert.doesNotReject(page.getByRole('link', { name: /Se dine kompetencer og mål/ }).first().waitFor());
   await page.go('/profil/cv');

@@ -40,7 +40,7 @@ def case_states(cur, rows):
         return {}
     ids = [r["order_id"] for r in rows]
     marks = ",".join(["%s"] * len(ids))
-    detail, changing, reviewing = {}, set(), set()
+    detail, changing, reviewing = {}, {}, set()
     try:
         cur.execute("SELECT order_id, booking_json, completion_state FROM course_order_details WHERE order_id IN (%s)" % marks, ids)
         for d in cur.fetchall() or []:
@@ -49,8 +49,8 @@ def case_states(cur, rows):
             except (TypeError, ValueError):
                 booking = {}
             detail[d["order_id"]] = (booking, d.get("completion_state"))
-        cur.execute("SELECT DISTINCT order_id FROM course_order_changes WHERE status='pending' AND order_id IN (%s)" % marks, ids)
-        changing = {c["order_id"] for c in cur.fetchall() or []}
+        cur.execute("SELECT order_id, requested_kind FROM course_order_changes WHERE status='pending' AND order_id IN (%s)" % marks, ids)
+        changing = {c["order_id"]: c.get("requested_kind") for c in cur.fetchall() or []}
         cur.execute("SELECT DISTINCT order_id FROM learning_outcome_reviews WHERE status<>'completed' AND order_id IN (%s)" % marks, ids)
         reviewing = {c["order_id"] for c in cur.fetchall() or []}
     except Exception:
@@ -64,7 +64,8 @@ def case_states(cur, rows):
         except Exception:
             held = False
         out[row["order_id"]] = lc.case_state(
-            row.get("status"), pending_change=row["order_id"] in changing, taken_place=held,
+            row.get("status"), pending_change=row["order_id"] in changing,
+            vendor_change=changing.get(row["order_id"]) == "vendor", taken_place=held,
             attendance_reported=state == "reported", outcome_pending=row["order_id"] in reviewing)
     return out
 

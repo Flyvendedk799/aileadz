@@ -250,10 +250,17 @@ def resolve_focus(focus, profile, memories=None, gaps=None):
             return None
         label = row.get("title") or "Læringssti"
         steps = row.get("steps") or []
-        done = sum(1 for s in steps if isinstance(s, dict) and s.get("done"))
+        done = sum(1 for s in steps if isinstance(s, dict) and (s.get("done") or s.get("completed")))
         lines = [f"Læringssti: {label} (status: {row.get('status') or 'aktiv'}, {done}/{len(steps)} trin gjort)"]
         if row.get("goal"):
             lines.append("Mål for stien: " + str(row["goal"])[:200])
+        for step in steps:
+            if not isinstance(step, dict) or step.get("done") or step.get("completed"):
+                continue
+            topic = step.get("topic") or step.get("title")
+            if topic:
+                lines.append("Næste trin: " + str(topic)[:200])
+            break
         return {"kind": "path", "label": label, "section": "learning-paths", "lines": lines}
 
     if kind == "course":

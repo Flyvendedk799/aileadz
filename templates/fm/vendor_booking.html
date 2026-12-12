@@ -33,6 +33,7 @@
     </nav>
     <h1 class="vp-h1">{{ order.product_title }}</h1>
     <p class="vp-lead">{{ order.user_name or order.username }} · {{ status_label }} · {{ order.price|dkmoney }} · ordre {{ order.order_id[:8] }}</p>
+    {% include "fm/order_sections/_journey.html" %}
     {% include "fm/order_sections/_all.html" %}
   </main>
 {% endblock %}

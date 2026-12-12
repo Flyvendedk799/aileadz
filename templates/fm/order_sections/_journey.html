@@ -1,0 +1,31 @@
+{% if sections.case %}
+{% set case = sections.case %}
+{% set learner = learner_view|default(false) %}
+<section class="journey" aria-label="Bestillingens forløb" data-stage="{{ case.stage }}">
+  {% if case.status not in ('rejected', 'cancelled') %}
+  {% set current = {'pending_approval':1,'approved':2,'booked':3,'completed':4}.get(case.status, 1) %}
+  <ol>
+    {% for label in ('Anmodning', 'Godkendelse', 'Booking', 'Afslutning') %}
+    <li{% if loop.index == current %} aria-current="step"{% endif %} class="{{ 'reached' if loop.index <= current }}">{{ label }}</li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+  {% if case.waiting_on_label %}<strong>Næste skridt for {{ case.waiting_on_label }}</strong>{% endif %}
+  <p>{{ case.next_step }}</p>
+  {% if case.stage in ('change','customer_change') %}
+    <a href="#aendring">{{ 'Tag stilling til ændringen' if sections.pending_change.can_resolve else 'Se ændringsønsket' }}</a>
+  {% elif case.stage == 'booker' and sections.show.book_form and not learner %}
+    <a href="#booking">Bekræft plads</a>
+  {% elif case.stage == 'course' and sections.show.booking_card %}
+    <a href="#booking">Se tid og sted</a>
+  {% elif case.stage == 'learner' and sections.can_report %}
+    <a href="#deltagelse">Indsend deltagelse</a>
+  {% elif case.stage in ('learner','verifier') and sections.can_verify %}
+    <a href="#deltagelse">Kontrollér deltagelse</a>
+  {% elif learner and moment %}
+    <a href="#completion">Se kompetencer og næste kursus</a>
+  {% elif case.stage == 'outcome' and sections.show.outcome_review and not learner %}
+    <a href="#udbytte">Vurdér udbytte</a>
+  {% endif %}
+</section>
+{% endif %}

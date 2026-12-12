@@ -12,9 +12,9 @@
   {% set personal = paths | selectattr('kind', 'equalto', 'personal') | list %}
 
   {% macro path_card(p) %}
-  <article class="fm-card" style="padding:16px 18px;margin-bottom:12px">
+  <article id="{{ p.kind }}-{{ p.id }}" class="fm-card" style="padding:16px 18px;margin-bottom:12px">
     <div class="fm-spread" style="gap:12px;flex-wrap:wrap;align-items:flex-start">
-      <div style="min-width:220px;flex:1">
+      <div style="min-width:min(100%,220px);flex:1;overflow-wrap:anywhere">
         <h3 style="margin:0;font-size:16px">{{ p.title }}</h3>
         <div class="muted" style="font-size:12.5px;margin-top:4px">
           {% if p.total %}{{ p.done }} af {{ p.total }} trin gennemført{% else %}Ingen trin endnu{% endif %}{% if p.due_date %} · frist {{ p.due_date|dkdate(style='long') }}{% endif %}
@@ -23,12 +23,39 @@
       <span class="fm-badge {{ 'green' if p.completed else 'teal' }}">{{ 'Gennemført' if p.completed else 'I gang' }}</span>
     </div>
     {% if p.steps %}
-    <ol style="margin:12px 0 0;padding-left:20px;font-size:13.5px;line-height:1.7">
-      {% for s in p.steps[:8] %}<li{% if s.done %} style="color:var(--fm-ink-3)"{% endif %}>{{ s.title }}{% if s.done %} <i class="fa-solid fa-check" aria-label="gennemført"></i>{% endif %}</li>{% endfor %}
-      {% if p.steps|length > 8 %}<li class="muted" style="list-style:none">og {{ p.steps|length - 8 }} trin mere</li>{% endif %}
+    <progress max="{{ p.total }}" value="{{ p.done }}" aria-label="Fremskridt for {{ p.title }}" style="width:100%;accent-color:var(--fm-primary)"></progress>
+    {% set state = namespace(next=true) %}
+    <ol style="margin:12px 0;padding-left:22px;overflow-wrap:anywhere">
+      {% for s in p.steps %}
+      <li style="padding:12px 0;border-bottom:1px solid var(--fm-line)">
+        {% if s.done %}<span class="fm-badge green">{{ 'Bekræftet' if s.verified else 'Afsluttet' }}</span>
+        {% elif state.next and not p.completed %}<span class="fm-badge teal">Næste trin</span>{% set state.next = false %}{% endif %}
+        <strong>{{ s.title }}</strong>
+        {% if s.reason %}<p class="muted">{{ s.reason }}</p>{% endif %}
+        <div class="fm-flex fm-gap8" style="flex-wrap:wrap;margin-top:8px">
+          {% if s.order_id %}<a class="btn btn-soft btn-sm" href="{{ url_for('futurematch.my_order', order_id=s.order_id) }}">Se bestilling</a>{% endif %}
+          {% for c in s.courses %}
+          {% if c.order %}
+          <a class="btn btn-soft btn-sm" href="{{ url_for('futurematch.my_order', order_id=c.order.order_id) }}">{{ c.title }} · {{ order_status_label(c.order.status) }}</a>
+          {% else %}
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('catalog.product_detail', handle=c.handle) }}">{{ c.title }} →</a>
+          {% endif %}
+          {% endfor %}
+          {% if s.order and not s.verified %}
+          <form method="post" action="{{ url_for('learning.personal_step', path_id=p.id, position=s.order) }}">
+            <button type="submit" class="btn btn-ghost btn-sm" name="done" value="{{ 'no' if s.done else 'yes' }}">{{ 'Genåbn trin' if s.done else 'Markér trin som klaret' }}</button>
+          </form>
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
     </ol>
     {% endif %}
-    <div style="margin-top:12px"><a class="btn btn-ghost btn-sm" href="{{ p.url }}">{{ 'Åbn forløbet' if p.kind == 'assigned' else 'Åbn på profilen' }}</a></div>
+    <div style="margin-top:12px">
+      {% if p.kind == 'assigned' %}<a class="btn btn-primary btn-sm" href="{{ p.url }}">Åbn forløbet</a>
+      {% else %}<a class="btn btn-soft btn-sm" href="{{ url_for('futurematch.chat', **{'from':'my_learning','focus':'path:' ~ p.id}) }}">Tal med AI om stien</a>
+      <a class="btn btn-ghost btn-sm" href="{{ p.url }}">Administrér på profilen</a>{% endif %}
+    </div>
   </article>
   {% endmacro %}
 

@@ -1063,9 +1063,41 @@ def create_hr_dashboard_blueprint():
                 current_app.logger.warning(f"Approval trend error: {trend_err}")
                 approval_trend = {'labels': [], 'pending': [], 'approved': [], 'rejected': []}
 
-            cur.close()
+            import order_fulfillment
+            from capabilities import can
+            scope = _dept_scope(company)
+            tasks = []
+            try:
+                cur.execute("""
+                    SELECT co.order_id, co.product_title, co.variant_date, co.status,
+                           COALESCE(cu.full_name, co.user_name, co.username) AS participant
+                    FROM course_orders co
+                    JOIN company_users cu ON cu.company_id=co.company_id AND cu.user_id=co.user_id
+                    WHERE co.company_id=%s AND (%s IS NULL OR cu.department=%s)
+                      AND (co.status IN ('approved','pending','booked','confirmed','processing') OR
+                          (co.status='completed' AND EXISTS (SELECT 1 FROM learning_outcome_reviews r
+                           WHERE r.order_id=co.order_id AND r.status<>'completed')))
+                    ORDER BY co.created_at
+                """, (company['id'], scope, scope))
+                rows = cur.fetchall() or []
+                cases = order_fulfillment.case_states(cur, rows)
+                actions = {'change': ('Svar på ændring', 'aendring'), 'customer_change': ('Svar på ændring', 'aendring'),
+                           'booker': ('Bekræft plads', 'booking'), 'verifier': ('Bekræft deltagelse', 'deltagelse')}
+                if can('company.employees'):
+                    actions['outcome'] = ('Vurdér udbytte', 'udbytte')
+                for row in rows:
+                    case = cases[row['order_id']]
+                    if case['stage'] in actions:
+                        label, anchor = actions[case['stage']]
+                        tasks.append(dict(row, label=label, anchor=anchor, case=case))
+            except Exception:
+                current_app.logger.exception("Could not load order tasks")
+                tasks = None
+            finally:
+                cur.close()
 
             return render_template('fm/approvals.html',
+                                   tasks=tasks,
                                    company=company,
                                    approvals=approvals,
                                    pending_count=pending_count,

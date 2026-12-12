@@ -95,6 +95,7 @@
     <p class="vp-lead">Her kan du følge dit katalog og dine indsendelser.</p>
 
     {# A brand-new provider: no courses, nothing submitted, nothing ordered. Say what makes the page come alive. #}
+    <p><a class="btn" href="{{ url_for('vendor.vendor_orders', tab='handling') }}">Se bookinger, ændringer og deltagelser der kræver handling →</a></p>
     {% if kpis and not kpis.course_count and not kpis.submission_count and not kpis.awaiting_booking %}
     <section class="vp-card vp-first-run" aria-label="Sådan kommer du i gang">
       <h2 style="font-size:17px;margin:0 0 6px">Dit katalog er tomt endnu</h2>

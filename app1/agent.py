@@ -2600,6 +2600,12 @@ def handle_agentic_ask(user_query, session, mode="default", *, turn_kind="messag
                         if _sc_kind == 'order':
                             from ai_entity_context import order_focus
                             _surface_resolved = order_focus(_focus.split(':',1)[1])
+                        elif _sc_kind == "path":
+                            # The profile snapshot only includes the ten most recent paths.
+                            from app1.user_profile_db import get_learning_path
+                            ref = _focus.split(":", 1)[1]
+                            path = get_learning_path(logged_in_user, int(ref)) if ref.isdigit() else None
+                            _surface_resolved = _sc.resolve_focus(_focus, {"learning_paths": [path] if path else []})
                         elif _sc_kind == 'checkin':
                             from ai_followups import checkin_focus
                             _surface_resolved = checkin_focus(logged_in_user, _focus.split(':',1)[1])

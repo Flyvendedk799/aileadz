@@ -104,6 +104,7 @@
           </div>
         </div>
 
+        {% if it.case %}<p>{{ it.case.next_step }}</p>{% endif %}
         <div class="tl-meta">
           {% if it.assigned_by %}
           <span><i class="fa-solid fa-user-tie"></i> Tildelt af {{ it.assigned_by }}{% if it.assigned_approved %} · godkendt{% endif %}</span>

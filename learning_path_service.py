@@ -586,12 +586,55 @@ def assignments_for_learner(cur, user_id, company_id, limit=10):
     except Exception as e:
         logger.warning("learning_path_service: learner assignments failed: %s", e)
         return []
-    for r in rows:
+    if rows:
+        ids = [r["id"] for r in rows]
         cur.execute(
-            "SELECT * FROM learning_assignment_steps WHERE progress_id = %s AND company_id = %s ORDER BY position", (r["id"], company_id)
+            "SELECT * FROM learning_assignment_steps WHERE company_id=%s AND user_id=%s AND progress_id IN ("
+            + ",".join(["%s"] * len(ids)) + ") ORDER BY position", [company_id, user_id] + ids,
         )
-        r["steps"] = list(cur.fetchall() or [])
+        grouped = {}
+        for step in cur.fetchall() or []:
+            grouped.setdefault(step["progress_id"], []).append(step)
+        for row in rows:
+            row["steps"] = grouped.get(row["id"], [])
     return rows
+
+
+def _personal_step(step, position):
+    if not isinstance(step, dict):
+        return {"title": str(step), "done": False}
+    courses = [c for c in step.get("courses") or [] if isinstance(c, dict) and c.get("handle")]
+    if not courses and step.get("handle"):
+        courses = [step]
+    return {
+        "title": step.get("topic") or step.get("title") or step.get("course_title") or step.get("handle") or f"Trin {position}",
+        "reason": step.get("reason"),
+        "done": bool(step.get("completed") or step.get("done")),
+        "order": step.get("order") or position,
+        "verified": step.get("completion_source") == "verified_order",
+        "courses": [{"handle": c["handle"], "title": c.get("title") or c["handle"]} for c in courses],
+    }
+
+
+def attach_path_orders(cur, paths, username, user_id, company_id):
+    """Match course choices only to the learner's own orders in this workspace."""
+    choices = [c for p in paths if p["kind"] == "personal" for s in p["steps"] for c in s.get("courses", [])]
+    if not choices or not username:
+        return
+    handles = sorted(set(c["handle"] for c in choices))
+    cur.execute(
+        "SELECT order_id, product_handle, status FROM course_orders WHERE "
+        "(user_id=%s OR (user_id IS NULL AND username=%s)) AND "
+        "(company_id=%s OR (company_id IS NULL AND %s IS NULL)) "
+        "AND status NOT IN ('cancelled','rejected') AND product_handle IN ("
+        + ",".join(["%s"] * len(handles)) + ") ORDER BY created_at DESC, id DESC",
+        [user_id, username, company_id, company_id] + handles,
+    )
+    by_handle = {}
+    for row in cur.fetchall() or []:
+        by_handle.setdefault(row["product_handle"], row)
+    for choice in choices:
+        choice["order"] = by_handle.get(choice["handle"])
 
 
 def paths_for_learner(cur, username, user_id=None, company_id=None):
@@ -604,7 +647,7 @@ def paths_for_learner(cur, username, user_id=None, company_id=None):
     (ROADMAP T1-7); this is the one reader pages and tools should use to list them."""
     out = []
     for a in assignments_for_learner(cur, user_id, company_id, limit=200):
-        steps = [{"title": s.get("title") or "", "done": s.get("status") in ("completed", "skipped")} for s in a.get("steps") or []]
+        steps = [{"title": s.get("title") or s.get("course_handle") or "Aktivitet", "order_id": s.get("order_id"), "done": s.get("status") in ("completed", "skipped")} for s in a.get("steps") or []]
         out.append({
             "kind": "assigned", "id": a["id"], "title": a.get("path_name") or "Læringsforløb",
             "done": sum(1 for s in steps if s["done"]), "total": len(steps),
@@ -618,8 +661,7 @@ def paths_for_learner(cur, username, user_id=None, company_id=None):
         logger.warning("learning_path_service: personal paths unavailable: %s", e)
         personal = []
     for p in personal:
-        steps = [{"title": (s.get("title") or s.get("course_title") or s.get("handle") or "") if isinstance(s, dict) else str(s),
-                  "done": bool(isinstance(s, dict) and (s.get("completed") or s.get("done")))} for s in p.get("steps") or []]
+        steps = [_personal_step(s, i) for i, s in enumerate(p.get("steps") or [], 1)]
         out.append({
             "kind": "personal", "id": p["id"], "title": p.get("title") or "Din læringssti",
             "done": sum(1 for s in steps if s["done"]), "total": len(steps),

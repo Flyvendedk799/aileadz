@@ -421,6 +421,23 @@ class VendorPageTests(SectionBase):
         self.db.execute("UPDATE course_orders SET vendor_id=11")
         self.vendor = client_as(self.app, user_type="vendor", vendor_id=11, vendor_name="Kursus ApS")
 
+    def test_queue_tracks_the_party_that_can_answer_and_respects_search(self):
+        self.set_state("booked", change="cancel")
+        self.assertIn("ord-1/booking", self.orders_page("handling&q=PRINCE2"))
+        self.assertNotIn("ord-1/booking", self.orders_page("handling&q=ukendt"))
+        self.db.execute("UPDATE course_order_changes SET requested_kind='vendor'")
+        self.assertNotIn("ord-1/booking", self.orders_page("handling"))
+        self.db.execute("UPDATE course_order_changes SET status='rejected'")
+        self.db.execute("UPDATE course_order_details SET completion_state='reported'")
+        self.assertIn("ord-1/booking", self.orders_page("handling"))
+
+    def test_reported_attendance_gives_hr_a_direct_task(self):
+        self.set_state("booked")
+        self.db.execute("UPDATE course_order_details SET completion_state='reported'")
+        response = self.hr().get("/hr/approvals")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("/hr/order/ord-1/details#deltagelse", response.get_data(as_text=True))
+
     def test_booking_page_has_the_portal_navigation_and_a_breadcrumb(self):
         self.set_state("approved", booking=False)
         html = self.vendor.get("/vendor/orders/ord-1/booking").get_data(as_text=True)

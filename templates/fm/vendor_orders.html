@@ -36,9 +36,16 @@
     <h1 class="vp-h1">Bestillinger</h1>
     <p class="vp-lead">Godkendte tilmeldinger til dine kurser. Bekræft pladsen, så får deltageren og HR besked.</p>
 
+    <form method="get" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">
+      <input type="hidden" name="tab" value="{{ tab }}">
+      <input class="fm-input" style="flex:1;min-width:12em" type="search" name="q" value="{{ query }}" maxlength="100" aria-label="Søg i bestillinger" placeholder="Kursus, ordre, deltager eller virksomhed">
+      <button class="btn" type="submit">Søg</button>
+      {% if query %}<a class="btn" href="{{ url_for('vendor.vendor_orders', tab=tab) }}">Ryd søgning</a>{% endif %}
+    </form>
     <div class="vp-tabs">
-      {% for key, t in tabs.items() %}<a href="{{ url_for('vendor.vendor_orders', tab=key) }}" class="{{ 'on' if tab == key }}">{{ t[0] }}</a>{% endfor %}
-      <a href="{{ url_for('vendor.vendor_orders', tab='alle') }}" class="{{ 'on' if tab == 'alle' }}">Alle</a>
+      <a href="{{ url_for('vendor.vendor_orders', tab='handling', q=query) }}" class="{{ 'on' if tab == 'handling' }}">Kræver handling</a>
+      {% for key, t in tabs.items() %}<a href="{{ url_for('vendor.vendor_orders', tab=key, q=query) }}" class="{{ 'on' if tab == key }}">{{ t[0] }}</a>{% endfor %}
+      <a href="{{ url_for('vendor.vendor_orders', tab='alle', q=query) }}" class="{{ 'on' if tab == 'alle' }}">Alle</a>
     </div>
 
     {% if load_error %}
@@ -56,16 +63,17 @@
             {% if o.user_email %} · {{ o.user_email }}{% endif %}{% if o.user_phone %} · {{ o.user_phone }}{% endif %}
           </div>
           <div class="m">
-            {% if o.variant_date %}<i class="fa-regular fa-calendar"></i> {{ o.variant_date|dkdate(style='long') }} {% endif %}
+            {% if o.variant_date or o.booking_json %}<i class="fa-regular fa-calendar"></i> {{ o.course_date }} {% endif %}
             {% if o.variant_location %}<i class="fa-solid fa-location-dot"></i> {{ o.variant_location }}{% endif %}
             · ordre {{ o.order_id[:8] }}
           </div>
+          <p>{{ o.case.next_step }}</p>
           {% if o.held_message %}<div class="m" data-held-hint>{{ o.held_message }}</div>{% endif %}
           {% if o.request_notes %}<div class="m"><strong>Note fra deltageren:</strong> {{ o.request_notes }}</div>{% endif %}
           {% if o.cancel_reason %}<div class="m"><strong>Begrundelse:</strong> {{ o.cancel_reason }}</div>{% endif %}
         </div>
         <div class="vp-actions">
-          <a class="btn {{ 'primary' if o.can_book }}" href="{{ url_for('vendor.vendor_booking',order_id=o.order_id) }}">{{ 'Bekræft plads' if o.can_book else ('Se booking' if o.state == 'booked' else 'Se bestilling') }}</a>
+          <a class="btn {{ 'primary' if o.can_book }}" href="{{ url_for('vendor.vendor_booking',order_id=o.order_id) }}">{{ 'Svar på ændring' if o.case.stage == 'change' else 'Kontrollér deltagelse' if o.case.stage == 'verifier' else 'Bekræft plads' if o.can_book else 'Se booking' if o.state == 'booked' else 'Se bestilling' }}</a>
           {% if o.can_complete %}
           <form method="POST" action="{{ url_for('vendor.vendor_order_complete', order_id=o.order_id) }}">
             <input type="hidden" name="tab" value="{{ tab }}">
@@ -89,7 +97,7 @@
     <div class="vp-card vp-empty">
       <i class="fa-regular fa-calendar-check" style="font-size:26px;opacity:.5"></i>
       <p style="margin:12px 0 4px;font-weight:700;color:var(--fm-ink)">
-        {% if tab == 'afventer' %}Ingen bestillinger afventer din bekræftelse{% else %}Ingen bestillinger her endnu{% endif %}
+        {% if query %}Ingen match i denne visning{% elif tab == 'handling' %}Alle opgaver er løst{% elif tab == 'afventer' %}Ingen bestillinger afventer din bekræftelse{% else %}Ingen bestillinger her endnu{% endif %}
       </p>
       <p style="margin:0 0 14px;font-size:13.5px">Når en virksomhed har godkendt en tilmelding til et af dine kurser, dukker den op her.</p>
       <a class="btn primary" href="{{ url_for('vendor.vendor_submit') }}" style="text-decoration:none;display:inline-block">Indsend flere kurser</a>

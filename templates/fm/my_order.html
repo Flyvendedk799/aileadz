@@ -45,7 +45,7 @@
             <span class="fm-badge"><i class="fa-solid fa-flag-checkered"></i> Frist {{ order.completion_deadline.strftime('%d.%m.%Y') }}</span>
             {% endif %}
           </div>
-          <p class="mo-hint">{{ status_hint }}</p>
+          {% set learner_view = true %}{% include "fm/order_sections/_journey.html" %}
           {% if assignment %}<p class="mo-hint" style="margin-top:4px"><i class="fa-solid fa-user-tie"></i> Tildelt af {{ assignment.assigned_by }}{% if assignment.approved %} · godkendt{% endif %}</p>{% endif %}
           {% if completion_reported %}
           <div class="mo-pending" role="status" style="margin-top:12px;padding:10px 12px;border:1px solid var(--fm-line);border-radius:10px;background:var(--fm-surface);font-size:13.5px">
@@ -56,7 +56,7 @@
           {% if pending_change %}
           <div class="mo-pending" role="status" style="margin-top:12px;padding:10px 12px;border:1px solid var(--fm-line);border-radius:10px;background:var(--fm-surface);font-size:13.5px">
             <span class="fm-badge amber"><i class="fa-solid fa-hourglass-half"></i> Ændring afventer svar</span>
-            <div style="margin-top:6px;color:var(--fm-ink-2)">{% if pending_change.kind == 'cancel' %}Din afbestilling afventer svar fra udbyderen.{% else %}Din ændringsanmodning afventer svar fra udbyderen.{% endif %} Din plads og budgettet er uændret, indtil den er accepteret.</div>
+            <div style="margin-top:6px;color:var(--fm-ink-2)">{% if pending_change.requested_kind == 'vendor' %}Se udbyderens forslag nedenfor.{% elif pending_change.kind == 'cancel' %}Din afbestilling afventer svar fra udbyderen.{% else %}Din ændringsanmodning afventer svar fra udbyderen.{% endif %} Din plads og budgettet er uændret, indtil den er accepteret.</div>
           </div>
           {% endif %}
           {% if order.cancel_reason and status in ['cancelled','rejected'] %}
@@ -73,7 +73,13 @@
             <div class="kv"><span class="k">Fakturering</span><span class="v">{{ billing_label }}</span></div>
           </div>
 
+          {% if not moment and learning_links %}
+          {% for label, target in learning_links %}<p>Dit mål · <a href="{{ target }}">{{ label }}</a></p>{% endfor %}
+          {% endif %}
           <div class="mo-actions">
+            {% if session.get('company_id') and session.get('company_id') == order.company_id and has_endpoint('talent.workspace') and status not in ('cancelled','rejected') %}
+            <a class="btn btn-ghost btn-sm" href="{{ url_for('talent.workspace', order_id=order.order_id) }}#nyt-maal">Forbind med et udviklingsmål</a>
+            {% endif %}
             {% if has_date and status in ['approved','booked'] %}
             {{ addtocal(url_for('futurematch.my_order_ics', order_id=order.order_id)) }}
             {% endif %}
@@ -95,20 +101,25 @@
       <div class="fm-card" style="margin-top:16px" id="completion">
         <div class="fm-card-head"><span class="fm-ch-icon"><i class="fa-solid fa-seedling"></i></span><h3>Det tager du med dig</h3></div>
         <div class="fm-card-body">
+          {% if learning_links %}
+          <h4>Fortsæt med dine mål og forløb</h4>
+          {% for label, target in learning_links %}<p><a href="{{ target }}">{{ label }} →</a></p>{% endfor %}
+          {% endif %}
           {% if moment.skill_proposals %}
           <p style="font-size:13.5px;color:var(--fm-ink-2);margin:0 0 10px">Kurset peger på disse kompetencer. Tilføj dem, du føler, du har fået, og justér niveauet.</p>
           <div id="skillChips">
             {% for s in moment.skill_proposals %}
             <span class="mo-chip" data-skill="{{ s.name }}">
               <strong>{{ s.name }}</strong>
+              {% if s.saved_level %}<span>På profilen · {{ s.saved_level|capitalize }}</span>{% endif %}
               <select aria-label="Niveau for {{ s.name }}">
-                {% for lv in ['begynder','mellem','avanceret','ekspert'] %}<option value="{{ lv }}" {{ 'selected' if lv == s.level }}>{{ lv|capitalize }}</option>{% endfor %}
+                {% for lv in ['begynder','mellem','avanceret','ekspert'] %}<option value="{{ lv }}" {{ 'selected' if lv == (s.saved_level or s.level) }}>{{ lv|capitalize }}</option>{% endfor %}
               </select>
-              <button class="btn btn-ghost btn-sm" type="button" data-add><i class="fa-solid fa-plus"></i> Tilføj</button>
+              <button class="btn btn-ghost btn-sm" type="button" data-add><i class="fa-solid fa-plus"></i> {{ 'Opdatér' if s.saved_level else 'Tilføj' }}</button>
             </span>
             {% endfor %}
           </div>
-          <div id="skillMsg" style="font-size:12.5px;color:var(--fm-ink-3);min-height:18px"></div>
+          <div id="skillMsg" role="status" style="font-size:12.5px;color:var(--fm-ink-3);min-height:18px"></div>
           {% else %}
           <p style="font-size:13.5px;color:var(--fm-ink-2);margin:0">Fortæl AI'en, hvad du har lært, så kan den hjælpe dig med at sætte det på din profil.</p>
           {% endif %}

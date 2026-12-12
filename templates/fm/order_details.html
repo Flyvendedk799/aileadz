@@ -31,7 +31,7 @@
     </div>
   </div>
 
-  {% if sections %}{% include "fm/order_sections/_styles.html" %}{% endif %}
+  {% if sections %}{% include "fm/order_sections/_styles.html" %}{% include "fm/order_sections/_journey.html" %}{% endif %}
   <div class="split"><div class="stack">
 
     {% if sections and sections.pending_change %}{% include "fm/order_sections/_changes_list.html" %}{% endif %}
